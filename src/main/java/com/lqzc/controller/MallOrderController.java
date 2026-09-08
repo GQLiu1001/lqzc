@@ -13,21 +13,22 @@ import com.lqzc.common.resp.MallOrderDetailResp;
 import com.lqzc.common.resp.MallOrderListResp;
 import com.lqzc.common.resp.MallOrderPreviewResp;
 import com.lqzc.service.*;
+import com.lqzc.utils.OrderNumberGenerator;
 import com.lqzc.utils.UserContextHolder;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.SimpleDateFormat;
 import java.util.*;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
@@ -54,12 +55,7 @@ public class MallOrderController {
     private final LoyaltyPointsAccountService pointsAccountService;
     private final LoyaltyPointsLogService pointsLogService;
     private final CustomerUserService customerUserService;
-    private final StringRedisTemplate stringRedisTemplate;
-
-    /** 库存占位Redis key前缀 */
-    private static final String STOCK_HOLD_KEY = "order:stock:hold:";
-    /** 占位过期时间（分钟） */
-    private static final int STOCK_HOLD_EXPIRE_MINUTES = 30;
+    private final StockReservationService stockReservationService;
 
     @Operation(summary = "订单结算预览", description = "计算金额，自动匹配最佳优惠券")
     @PostMapping("/preview")
@@ -158,6 +154,12 @@ public class MallOrderController {
     public Result<Void> create(@RequestBody MallOrderCreateReq req) {
         Long customerId = UserContextHolder.getCustomerId();
         CustomerUser customer = customerUserService.getById(customerId);
+        if (customer == null) {
+            throw new LianqingException("用户不存在");
+        }
+        if (req.getItems() == null || req.getItems().isEmpty()) {
+            throw new LianqingException("订单商品不能为空");
+        }
         
         // 1. 验证地址
         CustomerAddress address = customerAddressService.getById(req.getAddressId());
@@ -165,27 +167,58 @@ public class MallOrderController {
             throw new LianqingException("收货地址不存在");
         }
         
-        // 2. 检查库存并占位（不扣减，仅检查）
-        List<OrderDetail> orderDetails = new ArrayList<>();
-        BigDecimal totalPrice = BigDecimal.ZERO;
-        
+        // 合并重复商品，避免同一订单使用同一个 hold key 时少占库存。
+        Map<Long, Integer> requestedAmounts = new LinkedHashMap<>();
         for (MallOrderCreateReq.OrderItem item : req.getItems()) {
-            InventoryItem inventory = inventoryItemService.getById(item.getItemId());
-            if (inventory == null) {
-                throw new LianqingException("商品不存在");
+            if (item.getItemId() == null || item.getAmount() == null || item.getAmount() <= 0) {
+                throw new LianqingException("商品和数量参数不正确");
             }
-            if (inventory.getTotalAmount() < item.getAmount()) {
-                throw new LianqingException("商品 " + inventory.getModel() + " 库存不足");
+            try {
+                requestedAmounts.merge(item.getItemId(), item.getAmount(), Math::addExact);
+            } catch (ArithmeticException e) {
+                throw new LianqingException("商品数量超出允许范围");
             }
-            
-            BigDecimal subtotal = inventory.getSellingPrice().multiply(BigDecimal.valueOf(item.getAmount()));
-            totalPrice = totalPrice.add(subtotal);
-            
-            OrderDetail detail = new OrderDetail();
-            detail.setItemId(item.getItemId());
-            detail.setAmount(item.getAmount());
-            detail.setSubtotalPrice(subtotal);
-            orderDetails.add(detail);
+        }
+
+        // 2. 通过 Redis Lua 原子扣减共享可售库存并创建订单占位。
+        String orderNo = generateOrderNo();
+        List<OrderDetail> orderDetails = new ArrayList<>();
+        List<Long> reservedItemIds = new ArrayList<>();
+        BigDecimal totalPrice = BigDecimal.ZERO;
+
+        try {
+            for (Map.Entry<Long, Integer> requested : requestedAmounts.entrySet()) {
+                InventoryItem inventory = inventoryItemService.getById(requested.getKey());
+                if (inventory == null) {
+                    throw new LianqingException("商品不存在");
+                }
+
+                stockReservationService.reserve(
+                        orderNo,
+                        requested.getKey(),
+                        requested.getValue(),
+                        inventory.getTotalAmount()
+                );
+                reservedItemIds.add(requested.getKey());
+
+                BigDecimal subtotal = inventory.getSellingPrice()
+                        .multiply(BigDecimal.valueOf(requested.getValue()));
+                totalPrice = totalPrice.add(subtotal);
+
+                OrderDetail detail = new OrderDetail();
+                detail.setItemId(requested.getKey());
+                detail.setAmount(requested.getValue());
+                detail.setSubtotalPrice(subtotal);
+                orderDetails.add(detail);
+            }
+
+            // 消息先入 Redisson 延迟队列。后续数据库事务失败时，回调立即补偿；
+            // 极端宕机情况下，到期消息仍能根据携带的商品 ID 释放孤儿占位。
+            stockReservationService.scheduleExpiration(orderNo, reservedItemIds);
+            registerReservationRollback(orderNo, reservedItemIds);
+        } catch (RuntimeException e) {
+            stockReservationService.releaseAll(orderNo, reservedItemIds);
+            throw e;
         }
         
         // 3. 计算优惠
@@ -212,7 +245,7 @@ public class MallOrderController {
         
         // 6. 创建订单
         OrderInfo order = new OrderInfo();
-        order.setOrderNo(generateOrderNo());
+        order.setOrderNo(orderNo);
         order.setCustomerId(customerId);
         order.setCustomerPhone(customer.getPhone());
         order.setOrderSource(1); // 前台商城
@@ -240,16 +273,10 @@ public class MallOrderController {
         }
         orderDetailService.saveBatch(orderDetails);
         
-        // 8. 设置库存占位（Redis）
-        for (MallOrderCreateReq.OrderItem item : req.getItems()) {
-            String holdKey = STOCK_HOLD_KEY + order.getOrderNo() + ":" + item.getItemId();
-            stringRedisTemplate.opsForValue().set(holdKey, String.valueOf(item.getAmount()), STOCK_HOLD_EXPIRE_MINUTES, TimeUnit.MINUTES);
-        }
-        
-        // 9. 记录状态历史
+        // 8. 记录状态历史
         saveOrderStatusHistory(order.getId(), null, 0, "用户下单");
         
-        // 10. 锁定优惠券（标记为已使用）
+        // 9. 锁定优惠券（标记为已使用）
         if (couponId != null) {
             customerCouponService.update(
                     new LambdaUpdateWrapper<CustomerCoupon>()
@@ -260,7 +287,7 @@ public class MallOrderController {
             );
         }
         
-        // 11. 扣减积分
+        // 10. 扣减积分
         if (pointsUsed > 0) {
             deductPoints(customerId, pointsUsed, order.getId());
         }
@@ -444,8 +471,8 @@ public class MallOrderController {
         // 记录状态历史
         saveOrderStatusHistory(order.getId(), oldStatus, 4, "用户取消订单" + (reason != null ? ": " + reason : ""));
         
-        // 释放库存占位
-        releaseStockHold(order);
+        // 数据库事务提交成功后再归还 Redis 可售库存，避免事务回滚造成库存虚增。
+        releaseStockHoldAfterCommit(order);
         
         // 如果已使用优惠券，退还优惠券
         if (order.getCouponId() != null) {
@@ -515,8 +542,7 @@ public class MallOrderController {
     // ==================== 辅助方法 ====================
 
     private String generateOrderNo() {
-        SimpleDateFormat sdf = new SimpleDateFormat("yyyyMMdd");
-        return "ORD" + sdf.format(new Date()) + String.format("%04d", new Random().nextInt(10000));
+        return OrderNumberGenerator.generateOrderNumber();
     }
 
     private String buildAddressString(CustomerAddress address) {
@@ -566,15 +592,37 @@ public class MallOrderController {
         orderStatusHistoryService.save(history);
     }
 
-    private void releaseStockHold(OrderInfo order) {
-        // 释放Redis中的库存占位
+    private void releaseStockHoldAfterCommit(OrderInfo order) {
         List<OrderDetail> details = orderDetailService.list(
                 new LambdaQueryWrapper<OrderDetail>().eq(OrderDetail::getOrderId, order.getId())
         );
-        for (OrderDetail detail : details) {
-            String holdKey = STOCK_HOLD_KEY + order.getOrderNo() + ":" + detail.getItemId();
-            stringRedisTemplate.delete(holdKey);
+        List<Long> itemIds = details.stream().map(OrderDetail::getItemId).toList();
+        Runnable release = () -> stockReservationService.releaseAll(order.getOrderNo(), itemIds);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    release.run();
+                }
+            });
+        } else {
+            release.run();
         }
+    }
+
+    private void registerReservationRollback(String orderNo, List<Long> itemIds) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            throw new IllegalStateException("创建订单必须在事务中执行");
+        }
+        List<Long> reservedItems = List.copyOf(itemIds);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status != TransactionSynchronization.STATUS_COMMITTED) {
+                    stockReservationService.releaseAll(orderNo, reservedItems);
+                }
+            }
+        });
     }
 
     private void deductPoints(Long customerId, int points, Long orderId) {

@@ -13,8 +13,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.bind.annotation.*;
 
 import java.text.SimpleDateFormat;
@@ -40,10 +41,7 @@ public class MallPayController {
     private final OrderStatusHistoryService orderStatusHistoryService;
     private final InventoryItemService inventoryItemService;
     private final InventoryLogService inventoryLogService;
-    private final StringRedisTemplate stringRedisTemplate;
-
-    /** 库存占位Redis key前缀 */
-    private static final String STOCK_HOLD_KEY = "order:stock:hold:";
+    private final StockReservationService stockReservationService;
     /** 最大重试次数（乐观锁冲突时） */
     private static final int MAX_RETRY = 3;
 
@@ -101,18 +99,30 @@ public class MallPayController {
         Integer oldStatus = order.getOrderStatus();
         String transactionNo = generateTransactionNo(req.getChannel());
         
-        order.setOrderStatus(1); // 待发货
-        order.setPayStatus(1); // 已支付
-        order.setPayChannel(req.getChannel());
-        order.setPayTime(new Date());
-        order.setUpdateTime(new Date());
-        orderInfoService.updateById(order);
+        Date payTime = new Date();
+        int currentVersion = order.getVersion() == null ? 0 : order.getVersion();
+        boolean orderUpdated = orderInfoService.update(
+                new LambdaUpdateWrapper<OrderInfo>()
+                        .eq(OrderInfo::getId, order.getId())
+                        .eq(OrderInfo::getOrderStatus, 0)
+                        .eq(OrderInfo::getPayStatus, 0)
+                        .eq(OrderInfo::getVersion, currentVersion)
+                        .set(OrderInfo::getOrderStatus, 1)
+                        .set(OrderInfo::getPayStatus, 1)
+                        .set(OrderInfo::getPayChannel, req.getChannel())
+                        .set(OrderInfo::getPayTime, payTime)
+                        .set(OrderInfo::getUpdateTime, payTime)
+                        .set(OrderInfo::getVersion, currentVersion + 1)
+        );
+        if (!orderUpdated) {
+            throw new LianqingException("订单已取消或状态已变化，请勿重复支付");
+        }
         
         // 6. 记录状态历史
         saveOrderStatusHistory(order.getId(), oldStatus, 1, "支付成功，支付渠道：" + getChannelName(req.getChannel()));
         
-        // 7. 清理库存占位
-        releaseStockHold(order, details);
+        // 7. 数据库支付事务提交后确认占位：只删 hold，不归还共享可售库存。
+        confirmStockHoldAfterCommit(order, details);
         
         log.info("支付成功: orderNo={}, transactionNo={}, amount={}", 
                 order.getOrderNo(), transactionNo, order.getPayableAmount());
@@ -193,10 +203,18 @@ public class MallPayController {
         orderStatusHistoryService.save(history);
     }
 
-    private void releaseStockHold(OrderInfo order, List<OrderDetail> details) {
-        for (OrderDetail detail : details) {
-            String holdKey = STOCK_HOLD_KEY + order.getOrderNo() + ":" + detail.getItemId();
-            stringRedisTemplate.delete(holdKey);
+    private void confirmStockHoldAfterCommit(OrderInfo order, List<OrderDetail> details) {
+        List<Long> itemIds = details.stream().map(OrderDetail::getItemId).toList();
+        Runnable confirm = () -> stockReservationService.confirmAll(order.getOrderNo(), itemIds);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    confirm.run();
+                }
+            });
+        } else {
+            confirm.run();
         }
     }
 
