@@ -17,12 +17,12 @@ import com.lqzc.service.CustomerCouponService;
 import com.lqzc.common.message.CouponReceiveMessage;
 import com.lqzc.config.RabbitMQConfig;
 import com.lqzc.utils.UserContextHolder;
+import com.lqzc.service.ReliableRabbitPublisher;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.web.bind.annotation.*;
@@ -49,7 +49,7 @@ public class MallCouponController {
     private final CouponTemplateService couponTemplateService;
     private final CustomerCouponService customerCouponService;
     private final StringRedisTemplate stringRedisTemplate;
-    private final RabbitTemplate rabbitTemplate;
+    private final ReliableRabbitPublisher rabbitPublisher;
 
     /** Redis key前缀：优惠券库存 */
     private static final String COUPON_STOCK_KEY = "coupon:stock:";
@@ -183,12 +183,15 @@ public class MallCouponController {
                 template.getTitle(), 
                 template.getValidTo()
         );
-        rabbitTemplate.convertAndSend(
+        rabbitPublisher.publish(
                 RabbitMQConfig.COUPON_RECEIVE_EXCHANGE,
                 RabbitMQConfig.COUPON_RECEIVE_ROUTING_KEY,
-                message
+                message,
+                message.getMessageId(),
+                message.getBusinessKey()
         );
-        log.debug("发送领券消息: customerId={}, templateId={}", customerId, templateId);
+        log.debug("发送领券消息: messageId={}, customerId={}, templateId={}",
+                message.getMessageId(), customerId, templateId);
         
         return Result.success();
     }

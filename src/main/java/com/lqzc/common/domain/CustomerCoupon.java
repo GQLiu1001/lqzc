@@ -46,6 +46,11 @@ public class CustomerCoupon {
     private String obtainedChannel;
 
     /**
+     * 发放该优惠券的MQ消息ID，用于消费幂等
+     */
+    private String sourceMessageId;
+
+    /**
      * 使用的订单
      */
     private Long usedOrderId;
@@ -88,6 +93,7 @@ public class CustomerCoupon {
             && (this.getStatus() == null ? other.getStatus() == null : this.getStatus().equals(other.getStatus()))
             && (this.getCode() == null ? other.getCode() == null : this.getCode().equals(other.getCode()))
             && (this.getObtainedChannel() == null ? other.getObtainedChannel() == null : this.getObtainedChannel().equals(other.getObtainedChannel()))
+            && (this.getSourceMessageId() == null ? other.getSourceMessageId() == null : this.getSourceMessageId().equals(other.getSourceMessageId()))
             && (this.getUsedOrderId() == null ? other.getUsedOrderId() == null : this.getUsedOrderId().equals(other.getUsedOrderId()))
             && (this.getUseTime() == null ? other.getUseTime() == null : this.getUseTime().equals(other.getUseTime()))
             && (this.getExpireTime() == null ? other.getExpireTime() == null : this.getExpireTime().equals(other.getExpireTime()))
@@ -105,6 +111,7 @@ public class CustomerCoupon {
         result = prime * result + ((getStatus() == null) ? 0 : getStatus().hashCode());
         result = prime * result + ((getCode() == null) ? 0 : getCode().hashCode());
         result = prime * result + ((getObtainedChannel() == null) ? 0 : getObtainedChannel().hashCode());
+        result = prime * result + ((getSourceMessageId() == null) ? 0 : getSourceMessageId().hashCode());
         result = prime * result + ((getUsedOrderId() == null) ? 0 : getUsedOrderId().hashCode());
         result = prime * result + ((getUseTime() == null) ? 0 : getUseTime().hashCode());
         result = prime * result + ((getExpireTime() == null) ? 0 : getExpireTime().hashCode());
@@ -125,6 +132,7 @@ public class CustomerCoupon {
         sb.append(", status=").append(status);
         sb.append(", code=").append(code);
         sb.append(", obtainedChannel=").append(obtainedChannel);
+        sb.append(", sourceMessageId=").append(sourceMessageId);
         sb.append(", usedOrderId=").append(usedOrderId);
         sb.append(", useTime=").append(useTime);
         sb.append(", expireTime=").append(expireTime);

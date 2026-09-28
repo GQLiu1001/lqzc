@@ -263,12 +263,14 @@ CREATE TABLE IF NOT EXISTS `customer_coupon`
     `status` TINYINT NOT NULL DEFAULT 0 COMMENT '0未使用 1已使用 2已过期 3已作废',
     `code` VARCHAR(40) DEFAULT NULL COMMENT '券码',
     `obtained_channel` VARCHAR(30) DEFAULT '前台领取' COMMENT '获券渠道',
+    `source_message_id` VARCHAR(64) DEFAULT NULL COMMENT '发券MQ消息ID，用于消费幂等',
     `used_order_id` BIGINT DEFAULT NULL COMMENT '使用的订单',
     `use_time` DATETIME DEFAULT NULL COMMENT '使用时间',
     `expire_time` DATETIME DEFAULT NULL COMMENT '过期时间',
     `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
+    UNIQUE KEY `uniq_coupon_source_message` (`source_message_id`),
     KEY `idx_coupon_customer` (`customer_id`, `status`),
     KEY `idx_coupon_template` (`template_id`)
 ) ENGINE=InnoDB COMMENT='客户优惠券';
@@ -397,6 +399,25 @@ CREATE TABLE IF NOT EXISTS `driver`
     KEY `idx_status` (`work_status`),
     KEY `idx_audit_status` (`audit_status`)
 ) ENGINE=InnoDB COMMENT='司机信息表';
+
+-- ----------------------------
+-- 20. 司机配送收益流水表
+-- ----------------------------
+CREATE TABLE IF NOT EXISTS `driver_income_log`
+(
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '收益流水ID',
+    `order_no` VARCHAR(30) NOT NULL COMMENT '订单号',
+    `driver_id` BIGINT NOT NULL COMMENT '司机ID',
+    `amount` DECIMAL(10,2) NOT NULL COMMENT '本次配送收益',
+    `message_id` VARCHAR(64) NOT NULL COMMENT 'MQ消息ID',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uniq_driver_income_order` (`order_no`),
+    UNIQUE KEY `uniq_driver_income_message` (`message_id`),
+    KEY `idx_driver_income_driver` (`driver_id`, `create_time`),
+    CONSTRAINT `fk_driver_income_driver` FOREIGN KEY (`driver_id`) REFERENCES `driver` (`id`) ON DELETE RESTRICT,
+    CONSTRAINT `fk_driver_income_order` FOREIGN KEY (`order_no`) REFERENCES `order_info` (`order_no`) ON DELETE RESTRICT
+) ENGINE=InnoDB COMMENT='司机配送收益流水';
 
 -- ====================================================================================
 --  插入模拟数据

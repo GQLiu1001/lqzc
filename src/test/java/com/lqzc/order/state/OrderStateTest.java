@@ -5,14 +5,15 @@ import com.lqzc.common.domain.LoyaltyPointsAccount;
 import com.lqzc.common.domain.LoyaltyPointsLog;
 import com.lqzc.common.domain.OrderInfo;
 import com.lqzc.common.exception.LianqingException;
+import com.lqzc.common.message.DriverIncomeMessage;
 import com.lqzc.config.RabbitMQConfig;
 import com.lqzc.mapper.OrderInfoMapper;
 import com.lqzc.order.OrderContext;
 import com.lqzc.order.OrderStateFactory;
 import com.lqzc.service.LoyaltyPointsAccountService;
 import com.lqzc.service.LoyaltyPointsLogService;
+import com.lqzc.service.ReliableRabbitPublisher;
 import org.junit.jupiter.api.Test;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 
 import java.math.BigDecimal;
 import java.util.Date;
@@ -21,6 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -43,9 +46,9 @@ class OrderStateTest {
         when(orderInfoMapper.updateById(any(OrderInfo.class))).thenReturn(1);
         LoyaltyPointsAccountService accountService = mock(LoyaltyPointsAccountService.class);
         LoyaltyPointsLogService logService = mock(LoyaltyPointsLogService.class);
-        RabbitTemplate rabbitTemplate = mock(RabbitTemplate.class);
+        ReliableRabbitPublisher rabbitPublisher = mock(ReliableRabbitPublisher.class);
 
-        OrderContext context = new OrderContext(orderInfo, orderInfoMapper, accountService, logService, rabbitTemplate);
+        OrderContext context = new OrderContext(orderInfo, orderInfoMapper, accountService, logService, rabbitPublisher);
         OrderState state = factory.getState(orderInfo);
 
         state.next(context);
@@ -54,9 +57,13 @@ class OrderStateTest {
         assertEquals(3, orderInfo.getOrderStatus());
         assertNotNull(orderInfo.getReceiveTime());
         verify(orderInfoMapper, atLeastOnce()).updateById(orderInfo);
-        verify(rabbitTemplate).convertAndSend(RabbitMQConfig.ADD_MONEY_EXCHANGE,
-                RabbitMQConfig.ADD_MONEY_ROUTING_KEY,
-                "ORD-001");
+        verify(rabbitPublisher).publish(
+                eq(RabbitMQConfig.ADD_MONEY_EXCHANGE),
+                eq(RabbitMQConfig.ADD_MONEY_ROUTING_KEY),
+                any(DriverIncomeMessage.class),
+                anyString(),
+                eq("driver-income:ORD-001")
+        );
     }
 
     @Test
@@ -78,9 +85,9 @@ class OrderStateTest {
         LoyaltyPointsAccountService accountService = mock(LoyaltyPointsAccountService.class);
         when(accountService.getOne(any())).thenReturn(account);
         LoyaltyPointsLogService logService = mock(LoyaltyPointsLogService.class);
-        RabbitTemplate rabbitTemplate = mock(RabbitTemplate.class);
+        ReliableRabbitPublisher rabbitPublisher = mock(ReliableRabbitPublisher.class);
 
-        OrderContext context = new OrderContext(orderInfo, orderInfoMapper, accountService, logService, rabbitTemplate);
+        OrderContext context = new OrderContext(orderInfo, orderInfoMapper, accountService, logService, rabbitPublisher);
         OrderState state = factory.getState(orderInfo);
 
         state.confirm(context);
@@ -101,7 +108,7 @@ class OrderStateTest {
         OrderInfoMapper orderInfoMapper = mock(OrderInfoMapper.class);
         when(orderInfoMapper.updateById(any(OrderInfo.class))).thenReturn(1);
         OrderContext context = new OrderContext(orderInfo, orderInfoMapper, mock(LoyaltyPointsAccountService.class),
-                mock(LoyaltyPointsLogService.class), mock(RabbitTemplate.class));
+                mock(LoyaltyPointsLogService.class), mock(ReliableRabbitPublisher.class));
 
         OrderState state = factory.getState(orderInfo);
 

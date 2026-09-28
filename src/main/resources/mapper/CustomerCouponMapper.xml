@@ -12,6 +12,7 @@
         <result property="status" column="status"/>
         <result property="code" column="code"/>
         <result property="obtainedChannel" column="obtained_channel"/>
+        <result property="sourceMessageId" column="source_message_id"/>
         <result property="usedOrderId" column="used_order_id"/>
         <result property="useTime" column="use_time"/>
         <result property="expireTime" column="expire_time"/>
@@ -30,7 +31,7 @@
 
     <!-- 基础列定义 -->
     <sql id="Base_Column_List">
-        id, customer_id, template_id, status, code, obtained_channel,
+        id, customer_id, template_id, status, code, obtained_channel, source_message_id,
         used_order_id, use_time, expire_time, create_time, update_time
     </sql>
 

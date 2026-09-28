@@ -29,13 +29,13 @@ import com.lqzc.service.CustomerCouponService;
 import com.lqzc.service.LoyaltyPointsAccountService;
 import com.lqzc.service.LoyaltyPointsLogService;
 import com.lqzc.service.OrderInfoService;
+import com.lqzc.service.ReliableRabbitPublisher;
 import com.lqzc.utils.OrderNumberGenerator;
 import jakarta.annotation.Resource;
 import org.redisson.api.RBlockingQueue;
 import org.redisson.api.RDelayedQueue;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.BeanUtils;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -73,7 +73,7 @@ public class OrderInfoServiceImpl extends ServiceImpl<OrderInfoMapper, OrderInfo
     private RedissonClient redissonClient;
 
     @Resource
-    private RabbitTemplate rabbitTemplate;
+    private ReliableRabbitPublisher rabbitPublisher;
     @Resource
     private OrderStateFactory orderStateFactory;
 
@@ -397,7 +397,7 @@ public class OrderInfoServiceImpl extends ServiceImpl<OrderInfoMapper, OrderInfo
     }
 
     private OrderContext buildContext(OrderInfo orderInfo) {
-        return new OrderContext(orderInfo, orderInfoMapper, pointsAccountService, pointsLogService, rabbitTemplate);
+        return new OrderContext(orderInfo, orderInfoMapper, pointsAccountService, pointsLogService, rabbitPublisher);
     }
 
     //生成订单之后，发送延迟消息
@@ -419,7 +419,6 @@ public class OrderInfoServiceImpl extends ServiceImpl<OrderInfoMapper, OrderInfo
     }
 
 }
-
 
 
 
