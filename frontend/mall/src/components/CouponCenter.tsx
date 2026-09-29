@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -16,7 +16,10 @@ export function CouponCenter({ isOpen, onClose, onLoginRequired }: CouponCenterP
   const [coupons, setCoupons] = useState<CouponMarket[]>([]);
   const [loading, setLoading] = useState(false);
   const [receiving, setReceiving] = useState<number | null>(null);
+  const [pendingCoupons, setPendingCoupons] = useState<Record<number, boolean>>({});
+  const pollingIds = useRef(new Set<string>());
   const { toast } = useToast();
+  const pendingKey = (templateId: number) => `coupon:pending:${templateId}`;
 
   // 获取领券中心列表
   const fetchCoupons = async () => {
@@ -24,6 +27,15 @@ export function CouponCenter({ isOpen, onClose, onLoginRequired }: CouponCenterP
       setLoading(true);
       const data = await couponApi.getMarket();
       setCoupons(data);
+      for (const coupon of data) {
+        const messageId = localStorage.getItem(pendingKey(coupon.id));
+        if (messageId && coupon.is_received) {
+          localStorage.removeItem(pendingKey(coupon.id));
+        } else if (messageId) {
+          setPendingCoupons(prev => ({ ...prev, [coupon.id]: true }));
+          void pollReceiveStatus(coupon, messageId);
+        }
+      }
     } catch (error) {
       console.error("获取优惠券列表失败:", error);
     } finally {
@@ -32,6 +44,41 @@ export function CouponCenter({ isOpen, onClose, onLoginRequired }: CouponCenterP
   };
 
   // 领取优惠券
+  const pollReceiveStatus = async (coupon: CouponMarket, messageId: string) => {
+    if (pollingIds.current.has(messageId)) return;
+    pollingIds.current.add(messageId);
+    try {
+      for (let attempt = 0; attempt < 40; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        try {
+          const status = await couponApi.getReceiveStatus(messageId);
+          if (status === "SUCCEEDED") {
+            localStorage.removeItem(pendingKey(coupon.id));
+            toast({ title: "领取成功！", description: `${coupon.title} 已放入您的优惠券包` });
+            setCoupons(prev => prev.map(c => c.id === coupon.id ? { ...c, is_received: true } : c));
+            setPendingCoupons(prev => ({ ...prev, [coupon.id]: false }));
+            return;
+          }
+          if (status === "REVIEW" || status === "CANCELLING" || status === "CANCELLED" || status === "REJECTED") {
+            localStorage.removeItem(pendingKey(coupon.id));
+            toast({
+              title: status === "REVIEW" || status === "CANCELLING" ? "发券处理中断" : "领取未完成",
+              description: status === "REVIEW" || status === "CANCELLING" ? "工作人员正在排查，请稍后查看或联系客服" : "本次领取未成功，请稍后查看",
+              variant: "destructive",
+            });
+            setPendingCoupons(prev => ({ ...prev, [coupon.id]: false }));
+            return;
+          }
+        } catch (error) {
+          console.warn("暂时无法查询发券状态", error);
+        }
+      }
+      toast({ title: "仍在发券中", description: "无需重复领取；再次打开领券中心会继续查询状态" });
+    } finally {
+      pollingIds.current.delete(messageId);
+    }
+  };
+
   const receiveCoupon = async (coupon: CouponMarket) => {
     if (!isLoggedIn()) {
       toast({
@@ -54,15 +101,14 @@ export function CouponCenter({ isOpen, onClose, onLoginRequired }: CouponCenterP
 
     try {
       setReceiving(coupon.id);
-      await couponApi.receive(coupon.id);
+      const accepted = await couponApi.receive(coupon.id);
+      localStorage.setItem(pendingKey(coupon.id), accepted.message_id);
+      setPendingCoupons(prev => ({ ...prev, [coupon.id]: true }));
       toast({
-        title: "领取成功！",
-        description: `${coupon.title} 已放入您的优惠券包`,
+        title: "领取申请已受理",
+        description: "正在发券，到账后会提示您",
       });
-      // 更新本地状态
-      setCoupons(prev => prev.map(c => 
-        c.id === coupon.id ? { ...c, is_received: true } : c
-      ));
+      void pollReceiveStatus(coupon, accepted.message_id);
     } catch (error) {
       toast({
         title: "领取失败",
@@ -183,7 +229,7 @@ export function CouponCenter({ isOpen, onClose, onLoginRequired }: CouponCenterP
                   <div className="flex items-center pr-4">
                     <Button
                       size="sm"
-                      disabled={coupon.is_received || receiving === coupon.id}
+                      disabled={coupon.is_received || receiving === coupon.id || pendingCoupons[coupon.id]}
                       onClick={() => receiveCoupon(coupon)}
                       className={coupon.is_received 
                         ? "bg-gray-200 text-gray-500 cursor-not-allowed"
@@ -192,6 +238,8 @@ export function CouponCenter({ isOpen, onClose, onLoginRequired }: CouponCenterP
                     >
                       {receiving === coupon.id ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : pendingCoupons[coupon.id] ? (
+                        "发券中"
                       ) : coupon.is_received ? (
                         <>
                           <Check className="h-4 w-4 mr-1" />
@@ -220,4 +268,3 @@ export function CouponCenter({ isOpen, onClose, onLoginRequired }: CouponCenterP
     </Dialog>
   );
 }
-

@@ -188,4 +188,17 @@ public class RabbitMQConfig {
         factory.setAdviceChain(rabbitRetryInterceptor);
         return factory;
     }
+
+    /** DLQ bookkeeping must not discard a dead message when MySQL is unavailable. */
+    @Bean
+    public RabbitListenerContainerFactory<?> couponDlqListenerContainerFactory(
+            ConnectionFactory connectionFactory, Jackson2JsonMessageConverter messageConverter) {
+        SimpleRabbitListenerContainerFactory factory = new SimpleRabbitListenerContainerFactory();
+        factory.setConnectionFactory(connectionFactory);
+        factory.setMessageConverter(messageConverter);
+        factory.setAcknowledgeMode(AcknowledgeMode.MANUAL);
+        factory.setPrefetchCount(1);
+        factory.setConcurrentConsumers(1);
+        return factory;
+    }
 }

@@ -681,7 +681,7 @@ export const couponApi = {
   },
 
   // 领取优惠券（需要登录）
-  receive: async (templateId: number): Promise<void> => {
+  receive: async (templateId: number): Promise<{ message_id: string; status: string }> => {
     const response = await authenticatedFetch(`${API_BASE_URL}/mall/coupon/receive/${templateId}`, {
       method: 'POST',
     });
@@ -691,6 +691,16 @@ export const couponApi = {
     if (result.code !== 200) {
       throw new Error(result.message || '领取优惠券失败');
     }
+    return result.data;
+  },
+
+  getReceiveStatus: async (messageId: string): Promise<string> => {
+    const response = await authenticatedFetch(`${API_BASE_URL}/mall/coupon/receive-status/${messageId}`);
+    const result = await response.json();
+    if (result.code !== 200) {
+      throw new Error(result.message || '查询发券状态失败');
+    }
+    return result.data.status;
   },
 
   // 我的优惠券（需要登录）

@@ -275,6 +275,22 @@ CREATE TABLE IF NOT EXISTS `customer_coupon`
     KEY `idx_coupon_template` (`template_id`)
 ) ENGINE=InnoDB COMMENT='客户优惠券';
 
+-- 领券请求/发布待办；历史环境使用 coupon_claim_recovery_migration.sql
+CREATE TABLE IF NOT EXISTS `coupon_claim_request` (
+    `message_id` VARCHAR(64) NOT NULL,
+    `customer_id` BIGINT NOT NULL,
+    `template_id` BIGINT NOT NULL,
+    `title` VARCHAR(255) NOT NULL,
+    `expire_time` DATETIME DEFAULT NULL,
+    `status` VARCHAR(20) NOT NULL,
+    `last_error` VARCHAR(500) DEFAULT NULL,
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`message_id`),
+    KEY `idx_coupon_claim_due` (`status`, `update_time`),
+    KEY `idx_coupon_claim_customer` (`customer_id`, `template_id`, `create_time`)
+) ENGINE=InnoDB COMMENT='领券受理与可靠发布记录';
+
 -- ----------------------------
 -- 13. 客户收货地址表
 -- ----------------------------
