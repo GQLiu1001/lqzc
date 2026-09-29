@@ -17,7 +17,8 @@ public class CouponClaimRepository {
     private final JdbcTemplate jdbc;
 
     public record Claim(String messageId, Long customerId, Long templateId, String title,
-                        Date expireTime, String status, String lastError, Date updatedAt) {
+                        Date expireTime, String status, String lastError, Date updatedAt,
+                        int retryCount, Date nextRetryAt) {
         public CouponReceiveMessage message() {
             return new CouponReceiveMessage(messageId, "coupon:" + customerId + ":" + templateId,
                     customerId, templateId, title, expireTime, System.currentTimeMillis());
@@ -27,9 +28,10 @@ public class CouponClaimRepository {
     private static final RowMapper<Claim> CLAIM_ROW = (rs, rowNum) -> new Claim(
             rs.getString("message_id"), rs.getLong("customer_id"), rs.getLong("template_id"),
             rs.getString("title"), rs.getTimestamp("expire_time"), rs.getString("status"),
-            rs.getString("last_error"), rs.getTimestamp("update_time"));
+            rs.getString("last_error"), rs.getTimestamp("update_time"),
+            rs.getInt("retry_count"), rs.getTimestamp("next_retry_at"));
 
-    private static final String COLUMNS = "message_id, customer_id, template_id, title, expire_time, status, last_error, update_time";
+    private static final String COLUMNS = "message_id, customer_id, template_id, title, expire_time, status, last_error, update_time, retry_count, next_retry_at";
 
     public void create(CouponReceiveMessage message) {
         jdbc.update("INSERT INTO coupon_claim_request "
@@ -50,8 +52,10 @@ public class CouponClaimRepository {
 
     public List<Claim> due(int limit) {
         return jdbc.query("SELECT " + COLUMNS + " FROM coupon_claim_request "
-                        + "WHERE status IN ('INIT','PENDING') AND update_time < DATE_SUB(NOW(), INTERVAL 15 SECOND) "
-                        + "ORDER BY update_time LIMIT ?", CLAIM_ROW, limit);
+                        + "WHERE status IN ('INIT','PENDING') AND ((retry_count=0 "
+                        + "AND update_time < DATE_SUB(NOW(), INTERVAL 15 SECOND)) "
+                        + "OR (retry_count>0 AND next_retry_at<=NOW())) "
+                        + "ORDER BY COALESCE(next_retry_at, update_time) LIMIT ?", CLAIM_ROW, limit);
     }
 
     public List<Claim> stalePublished(int limit) {
@@ -86,8 +90,25 @@ public class CouponClaimRepository {
                 + "WHERE message_id=? AND status='INIT'", id);
     }
 
+    /** Claim one publish attempt atomically, including across multiple application instances. */
+    public boolean startPublishAttempt(String id, int expectedCount, int maxAttempts, int delaySeconds) {
+        return jdbc.update("UPDATE coupon_claim_request SET retry_count=retry_count+1, "
+                        + "next_retry_at=DATE_ADD(NOW(), INTERVAL ? SECOND), update_time=NOW() "
+                        + "WHERE message_id=? AND status IN ('INIT','PENDING') "
+                        + "AND retry_count=? AND retry_count<? "
+                        + "AND (retry_count=0 OR next_retry_at<=NOW())",
+                delaySeconds, id, expectedCount, maxAttempts) == 1;
+    }
+
+    public void markPublishExhausted(String id, int maxAttempts, String reason) {
+        jdbc.update("UPDATE coupon_claim_request SET status='REVIEW', "
+                        + "last_error=COALESCE(last_error, ?), next_retry_at=NULL, update_time=NOW() "
+                        + "WHERE message_id=? AND status IN ('INIT','PENDING') AND retry_count>=?",
+                abbreviate(reason), id, maxAttempts);
+    }
+
     public void markPublished(String id) {
-        jdbc.update("UPDATE coupon_claim_request SET status='PUBLISHED', last_error=NULL, update_time=NOW() "
+        jdbc.update("UPDATE coupon_claim_request SET status='PUBLISHED', last_error=NULL, next_retry_at=NULL, update_time=NOW() "
                 + "WHERE message_id=? AND status IN ('INIT','PENDING','RETRYING')", id);
     }
 
@@ -107,7 +128,8 @@ public class CouponClaimRepository {
     }
 
     public void markRetrying(String id) {
-        jdbc.update("UPDATE coupon_claim_request SET status='PENDING', last_error=NULL, update_time=NOW() "
+        jdbc.update("UPDATE coupon_claim_request SET status='PENDING', last_error=NULL, "
+                + "retry_count=0, next_retry_at=NULL, update_time=NOW() "
                 + "WHERE message_id=? AND status='REVIEW'", id);
     }
 

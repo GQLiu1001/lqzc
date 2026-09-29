@@ -10,6 +10,7 @@ interface FailureRow {
   title: string;
   status: string;
   last_error: string | null;
+  retry_count: number;
   updated_at: string;
 }
 
@@ -63,7 +64,7 @@ onMounted(load);
 <template>
   <div style="padding: 20px">
     <h1>领券异常处理</h1>
-    <p>这里只列出消费失败待人工处理的请求。先核对消息 ID 对应的消费日志，再决定重试或取消。</p>
+    <p>这里列出生产端发送尝试耗尽、消费失败等待人工处理的请求。先核对消息 ID 对应的日志和发券记录，再决定重试或取消。</p>
     <el-button @click="load" :loading="loading">刷新</el-button>
     <el-table :data="rows" v-loading="loading" border style="margin-top: 16px">
       <el-table-column prop="message_id" label="消息 ID" min-width="280" />
@@ -71,6 +72,7 @@ onMounted(load);
       <el-table-column prop="template_id" label="券模板 ID" width="110" />
       <el-table-column prop="title" label="优惠券" min-width="160" />
       <el-table-column prop="status" label="状态" width="110" />
+      <el-table-column prop="retry_count" label="发布尝试" width="100" />
       <el-table-column prop="last_error" label="排查线索" min-width="250" />
       <el-table-column prop="updated_at" label="更新时间" min-width="180" />
       <el-table-column label="操作" width="180">

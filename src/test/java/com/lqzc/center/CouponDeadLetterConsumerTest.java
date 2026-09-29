@@ -20,7 +20,7 @@ class CouponDeadLetterConsumerTest {
         CouponClaimRepository claims = mock(CouponClaimRepository.class);
         Channel channel = mock(Channel.class);
         when(claims.find("message-1")).thenReturn(new CouponClaimRepository.Claim(
-                "message-1", 1L, 2L, "券", new Date(), "PUBLISHED", null, new Date()));
+                "message-1", 1L, 2L, "券", new Date(), "PUBLISHED", null, new Date(), 0, null));
         MessageProperties properties = new MessageProperties();
         properties.setMessageId("message-1");
         properties.setDeliveryTag(7L);

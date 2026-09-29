@@ -22,6 +22,7 @@ import java.util.List;
 @RequiredArgsConstructor
 @Slf4j
 public class CouponClaimService {
+    private static final int MAX_PUBLISH_ATTEMPTS = 5;
     private static final DefaultRedisScript<Long> RESERVE = new DefaultRedisScript<>("""
             local previous = redis.call('get', KEYS[3])
             if previous == ARGV[2] then return 2 end
@@ -86,20 +87,33 @@ public class CouponClaimService {
             throw new LianqingException(reason);
         }
         claims.markReserved(message.getMessageId());
-        publish(message);
+        publish(message, 0);
         return message;
     }
 
-    private void publish(CouponReceiveMessage message) {
+    private void publish(CouponReceiveMessage message, int previousAttempts) {
+        // The last attempt only needs a short recovery deadline if the JVM dies before recording its result.
+        int delaySeconds = previousAttempts >= MAX_PUBLISH_ATTEMPTS - 1
+                ? 15 : 15 << previousAttempts;
+        if (!claims.startPublishAttempt(message.getMessageId(), previousAttempts,
+                MAX_PUBLISH_ATTEMPTS, delaySeconds)) {
+            return;
+        }
         try {
             publisher.publish(RabbitMQConfig.COUPON_RECEIVE_EXCHANGE,
                     RabbitMQConfig.COUPON_RECEIVE_ROUTING_KEY,
                     message, message.getMessageId(), message.getBusinessKey());
             claims.markPublished(message.getMessageId());
         } catch (RuntimeException e) {
-            log.warn("领券消息暂未确认，将由待发送记录补发: messageId={}", message.getMessageId(), e);
+            log.warn("领券消息暂未确认: messageId={}, attempt={}/{}",
+                    message.getMessageId(), previousAttempts + 1, MAX_PUBLISH_ATTEMPTS, e);
             try {
                 claims.recordPublishError(message.getMessageId(), e.getMessage());
+                if (previousAttempts + 1 >= MAX_PUBLISH_ATTEMPTS) {
+                    claims.markPublishExhausted(message.getMessageId(), MAX_PUBLISH_ATTEMPTS,
+                            "生产端发送尝试耗尽，请人工核对 RabbitMQ 和发券记录");
+                    log.error("领券消息生产端尝试耗尽，已转人工处理: messageId={}", message.getMessageId());
+                }
             } catch (RuntimeException writeError) {
                 log.error("记录发布异常失败，待办记录仍可供扫描恢复: messageId={}", message.getMessageId(), writeError);
             }
@@ -110,9 +124,14 @@ public class CouponClaimService {
     public void republishPending() {
         try {
             for (CouponClaimRepository.Claim claim : claims.due(100)) {
+                if (claim.retryCount() >= MAX_PUBLISH_ATTEMPTS) {
+                    claims.markPublishExhausted(claim.messageId(), MAX_PUBLISH_ATTEMPTS,
+                            "生产端发送尝试耗尽或末次发送结果未记录，请人工核对");
+                    continue;
+                }
                 String marker = redis.opsForValue().get(markerKey(claim.templateId(), claim.messageId()));
                 if (claim.messageId().equals(marker)) {
-                    publish(claim.message());
+                    publish(claim.message(), claim.retryCount());
                 } else if ("INIT".equals(claim.status())) {
                     // A timeout before/inside Lua is ambiguous: never replenish stock without evidence.
                     claims.markReview(claim.messageId(), "无法确认 Redis 预扣是否完成，请人工核对");
@@ -169,7 +188,7 @@ public class CouponClaimService {
             throw new LianqingException("Redis 预扣标记不存在，请先人工核对，不能直接重投");
         }
         cancellation.beginRetry(messageId);
-        publish(claim.message());
+        publish(claim.message(), 0);
     }
 
     public void cancel(String messageId) {

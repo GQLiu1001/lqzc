@@ -54,7 +54,7 @@ class CouponReceiveConsumerTest {
         CouponClaimRepository claims = mock(CouponClaimRepository.class);
         CouponReceiveMessage message = new CouponReceiveMessage(1L, 2L, "test", new Date());
         when(claims.lock(message.getMessageId())).thenReturn(new CouponClaimRepository.Claim(
-                message.getMessageId(), 1L, 2L, "test", new Date(), "CANCELLED", null, new Date()));
+                message.getMessageId(), 1L, 2L, "test", new Date(), "CANCELLED", null, new Date(), 0, null));
         CouponReceiveConsumer consumer = new CouponReceiveConsumer(service, claims, mock(StringRedisTemplate.class));
 
         consumer.handleCouponReceive(message);
