@@ -3,7 +3,6 @@ package com.lqzc.controller;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lqzc.common.Result;
-import com.lqzc.common.constant.RedisConstant;
 import com.lqzc.common.records.UserListRecord;
 import com.lqzc.common.req.UserChangeInfoReq;
 import com.lqzc.common.resp.UserListResp;
@@ -11,11 +10,11 @@ import com.lqzc.common.resp.UserLoginResp;
 import com.lqzc.utils.UserContextHolder;
 import com.lqzc.aspect.LianqingLogin;
 import com.lqzc.service.UserService;
+import com.lqzc.service.AdminSessionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.web.bind.annotation.*;
 
 @Tag(name = "用户管理相关接口")
@@ -25,7 +24,7 @@ public class UserController {
     @Resource
     private UserService userService;
     @Resource
-    private StringRedisTemplate stringRedisTemplate;
+    private AdminSessionService adminSessionService;
     /**
      * 用户登录
      */
@@ -102,7 +101,7 @@ public class UserController {
     @GetMapping("/logout")
     public Result<?> logout() {
         String userToken = UserContextHolder.getUserToken();
-        stringRedisTemplate.delete(RedisConstant.USER_TOKEN+userToken);
+        adminSessionService.revoke(userToken);
         return Result.success();
     }
 

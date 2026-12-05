@@ -34,7 +34,15 @@ public class MallInterceptor implements HandlerInterceptor {
         }
         
         // 验证token并获取customerId
-        Long customerId = customerUserService.getCustomerIdByToken(token);
+        Long customerId;
+        try {
+            customerId = customerUserService.getCustomerIdByToken(token);
+        } catch (org.springframework.dao.DataAccessException unavailable) {
+            response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            response.setContentType("application/json;charset=UTF-8");
+            response.getWriter().write("{\"code\":503,\"message\":\"线上服务暂不可用，请稍后再试\"}");
+            return false;
+        }
         if (customerId == null) {
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             response.setContentType("application/json;charset=UTF-8");

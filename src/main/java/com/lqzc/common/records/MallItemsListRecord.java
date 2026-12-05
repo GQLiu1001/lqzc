@@ -9,6 +9,7 @@ import java.util.Date;
 @Data
 public class MallItemsListRecord {
 
+    private Long id;
     private String model;
     private String manufacturer;
     private String specification;

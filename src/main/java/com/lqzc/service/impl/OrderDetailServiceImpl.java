@@ -1,7 +1,6 @@
 package com.lqzc.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.lqzc.common.constant.RedisConstant;
 import com.lqzc.common.domain.InventoryItem;
 import com.lqzc.common.domain.InventoryLog;
 import com.lqzc.common.domain.OrderDetail;
@@ -13,10 +12,10 @@ import com.lqzc.mapper.InventoryItemMapper;
 import com.lqzc.mapper.InventoryLogMapper;
 import com.lqzc.mapper.OrderInfoMapper;
 import com.lqzc.service.OrderDetailService;
+import com.lqzc.service.StockReservationService;
 import com.lqzc.mapper.OrderDetailMapper;
 import com.lqzc.utils.YearMonthUtil;
 import jakarta.annotation.Resource;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,9 +42,9 @@ public class OrderDetailServiceImpl extends ServiceImpl<OrderDetailMapper, Order
     @Resource
     private OrderInfoMapper orderInfoMapper;
     @Resource
-    private StringRedisTemplate stringRedisTemplate;
-    @Resource
     private ThreadPoolConfig threadPoolConfig;
+    @Resource
+    private StockReservationService stockReservationService;
 
     //    @Override
 //    public List<SalesTrendResp> topSalesTrend(Integer year, Integer month, Integer length) {
@@ -114,6 +113,11 @@ public class OrderDetailServiceImpl extends ServiceImpl<OrderDetailMapper, Order
                         throw new LianqingException("存量不足不能修改");
                     }
                 }
+                if (diffItems < 0) {
+                    stockReservationService.reduceAvailableForCommittedSale(
+                            inventoryItem.getId(), -diffItems, inventoryItem.getTotalAmount()
+                    );
+                }
                 //校验补货的可能性后 可以进行操作
 
                 //先对orderDetail表进行修改 直接update
@@ -143,6 +147,11 @@ public class OrderDetailServiceImpl extends ServiceImpl<OrderDetailMapper, Order
                 if (i == 0) {
                     throw new LianqingException("更新item失败");
                 }
+                if (diffItems > 0) {
+                    stockReservationService.increaseAvailableAfterCommit(
+                            inventoryItem.getId(), diffItems, inventoryItem.getTotalAmount() - diffItems
+                    );
+                }
 
                 //inventory_log 插入一条数据
                 String model = inventoryItem.getModel();
@@ -168,11 +177,7 @@ public class OrderDetailServiceImpl extends ServiceImpl<OrderDetailMapper, Order
                     throw new LianqingException("插入log失败");
                 }
 
-                try {
-                    stringRedisTemplate.opsForZSet().incrementScore(RedisConstant.HOT_SALES, model, -diffItems);
-                } catch (Exception e) {
-                    throw new RuntimeException(e);
-                }
+                stockReservationService.recordSaleAfterCommit(model, -diffItems);
                 break;
             }
             //1 ：添加
@@ -182,6 +187,9 @@ public class OrderDetailServiceImpl extends ServiceImpl<OrderDetailMapper, Order
                 if (inventoryItem.getTotalAmount() < orderDetail.getAmount()) {
                     throw new LianqingException("库存不足");
                 }
+                stockReservationService.reduceAvailableForCommittedSale(
+                        inventoryItem.getId(), orderDetail.getAmount(), inventoryItem.getTotalAmount()
+                );
 
                 //库存足够  直接插入一条新数据到 order_detail表
                 orderDetail.setCreateTime(new Date());
@@ -223,17 +231,14 @@ public class OrderDetailServiceImpl extends ServiceImpl<OrderDetailMapper, Order
                     throw new LianqingException("插入inventoryLog失败");
                 }
 
-                try {
-                    stringRedisTemplate.opsForZSet().incrementScore(RedisConstant.HOT_SALES, model, newAmount);
-                } catch (Exception e) {
-                    throw new RuntimeException(e);
-                }
+                stockReservationService.recordSaleAfterCommit(model, newAmount);
                 break;
             }
             case 2: {
                 //删除子订单项
                 //直接删除 order_detail表 相关数据
                 InventoryItem inventoryItem = inventoryItemMapper.selectById(orderDetail.getItemId());
+                int originalAmount = inventoryItem.getTotalAmount();
                 int i2 = orderDetailMapper.deleteById(orderDetail.getId());
                 if (i2 == 0) {
                     throw new LianqingException("删除orderDetail失败");
@@ -253,6 +258,9 @@ public class OrderDetailServiceImpl extends ServiceImpl<OrderDetailMapper, Order
                 if (i == 0) {
                     throw new LianqingException("更新inventoryItem失败");
                 }
+                stockReservationService.increaseAvailableAfterCommit(
+                        inventoryItem.getId(), orderDetail.getAmount(), originalAmount
+                );
 
                 //增加 inventory_log表 入库
                 String model = inventoryItem.getModel();
@@ -271,11 +279,7 @@ public class OrderDetailServiceImpl extends ServiceImpl<OrderDetailMapper, Order
                     throw new LianqingException("插入inventoryLog失败");
                 }
 
-                try {
-                    stringRedisTemplate.opsForZSet().incrementScore(RedisConstant.HOT_SALES, model, -newAmount);
-                } catch (Exception e) {
-                    throw new RuntimeException(e);
-                }
+                stockReservationService.recordSaleAfterCommit(model, -newAmount);
                 break;
             }
 
@@ -286,7 +290,6 @@ public class OrderDetailServiceImpl extends ServiceImpl<OrderDetailMapper, Order
     }
 
 }
-
 
 
 

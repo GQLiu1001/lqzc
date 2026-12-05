@@ -291,7 +291,7 @@ public class OrderInfoServiceImpl extends ServiceImpl<OrderInfoMapper, OrderInfo
         String orderNo = OrderNumberGenerator.generateOrderNumber();
         orderInfo.setDispatchStatus(DispatchConstant.WAITING_DISPATCH);
         orderInfo.setOrderNo(orderNo);
-        orderInfo.setOrderSource(orderInfo.getOrderSource() == null ? 1 : orderInfo.getOrderSource());
+        orderInfo.setOrderSource(2); // 后台成交已扣实物库存，不属于商城待支付预占
         orderInfo.setPayableAmount(orderInfo.getPayableAmount() == null ? orderInfo.getTotalPrice() : orderInfo.getPayableAmount());
         orderInfo.setDiscountAmount(orderInfo.getDiscountAmount() == null ? BigDecimal.ZERO : orderInfo.getDiscountAmount());
         orderInfo.setOrderStatus(orderInfo.getOrderStatus() == null ? 0 : orderInfo.getOrderStatus());
@@ -335,7 +335,7 @@ public class OrderInfoServiceImpl extends ServiceImpl<OrderInfoMapper, OrderInfo
         String orderNo = OrderNumberGenerator.generateOrderNumber();
         orderInfo.setDispatchStatus(DispatchConstant.WAITING_DISPATCH);
         orderInfo.setOrderNo(orderNo);
-        orderInfo.setOrderSource(orderInfo.getOrderSource() == null ? 1 : orderInfo.getOrderSource());
+        orderInfo.setOrderSource(2); // 后台成交已扣实物库存，不属于商城待支付预占
         orderInfo.setPayableAmount(orderInfo.getPayableAmount() == null ? orderInfo.getTotalPrice() : orderInfo.getPayableAmount());
         orderInfo.setDiscountAmount(orderInfo.getDiscountAmount() == null ? BigDecimal.ZERO : orderInfo.getDiscountAmount());
         orderInfo.setOrderStatus(orderInfo.getOrderStatus() == null ? 0 : orderInfo.getOrderStatus());

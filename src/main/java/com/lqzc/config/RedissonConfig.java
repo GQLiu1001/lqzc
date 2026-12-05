@@ -8,6 +8,9 @@ import org.redisson.codec.JsonJacksonCodec;
 import org.redisson.config.Config;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.context.annotation.Primary;
+import org.springframework.beans.factory.annotation.Qualifier;
 
 @RequiredArgsConstructor
 @Configuration
@@ -15,14 +18,24 @@ public class RedissonConfig {
 
     private final RedisProps redisProps;
 
-    @Bean
-    public RedissonClient redissonClient() {
+    @Bean(name = "redisBackedRedissonClient", destroyMethod = "shutdown")
+    @Lazy
+    public RedissonClient redisBackedRedissonClient() {
         Config config = new Config();
         config.useSingleServer()
-                .setAddress(redisProps.getAddress());  // 动态获取
+                .setAddress(redisProps.getAddress())
+                .setConnectTimeout(1000)
+                .setTimeout(1000)
+                .setRetryAttempts(0);
 //                .setPassword(redisProps.getPassword());
         config.setCodec(new JsonJacksonCodec());
         return Redisson.create(config);
+    }
+    @Bean(destroyMethod = "")
+    @Primary
+    public RedissonClient redissonClient(
+            @Lazy @Qualifier("redisBackedRedissonClient") RedissonClient delegate) {
+        return delegate;
     }
 //    @Bean
 //    public RedissonClient redissonClient() {
