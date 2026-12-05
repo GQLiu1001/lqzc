@@ -7,11 +7,14 @@ import com.lqzc.common.exception.LianqingAdminException;
 import com.lqzc.common.req.CouponTemplateCreateReq;
 import com.lqzc.common.resp.CouponRecordResp;
 import com.lqzc.common.resp.CouponTemplateListResp;
+import com.lqzc.common.enums.ShareBizType;
 import com.lqzc.mapper.CouponTemplateMapper;
 import com.lqzc.mapper.CustomerCouponMapper;
 import com.lqzc.service.CouponTemplateService;
+import com.lqzc.service.ShareLinkService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -36,6 +39,7 @@ public class CouponTemplateServiceImpl extends ServiceImpl<CouponTemplateMapper,
 
     private final CouponTemplateMapper couponTemplateMapper;
     private final CustomerCouponMapper customerCouponMapper;
+    private final ObjectProvider<ShareLinkService> shareLinkServiceProvider;
 
     /**
      * 创建优惠券模板
@@ -167,6 +171,12 @@ public class CouponTemplateServiceImpl extends ServiceImpl<CouponTemplateMapper,
         updateTemplate.setStatus(status);
         updateTemplate.setUpdateTime(new Date());
         couponTemplateMapper.updateById(updateTemplate);
+        if (status == 0) {
+            ShareLinkService shareLinkService = shareLinkServiceProvider.getIfAvailable();
+            if (shareLinkService != null) {
+                shareLinkService.invalidateByTarget(ShareBizType.COUPON, templateId);
+            }
+        }
     }
 
     /**

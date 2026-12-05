@@ -4,10 +4,12 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lqzc.common.Result;
 import com.lqzc.common.domain.InventoryItem;
+import com.lqzc.common.enums.ShareBizType;
 import com.lqzc.common.req.ItemsChangeReq;
 import com.lqzc.common.resp.IetmsFetchResp;
 import com.lqzc.common.resp.ItemsListResp;
 import com.lqzc.service.InventoryItemService;
+import com.lqzc.service.ShareLinkService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -21,6 +23,8 @@ import org.springframework.web.bind.annotation.*;
 public class InventoryController {
     @Resource
     private InventoryItemService inventoryItemService;
+    @Resource
+    private ShareLinkService shareLinkService;
     /**
      * 查询库存列表
      */
@@ -57,8 +61,10 @@ public class InventoryController {
      */
     @Operation(summary = "删除库存商品", description = "根据商品ID删除库存商品")
     @DeleteMapping("/items-delete/{id}")
+    @Transactional(rollbackFor = Exception.class)
     public Result<?> itemsDelete(@Parameter(description = "商品ID", required = true) @PathVariable Long id) {
         inventoryItemService.removeById(id);
+        shareLinkService.invalidateByTarget(ShareBizType.ITEM, id);
         return Result.success();
     }
     
