@@ -12,6 +12,8 @@ spring:
   data:
     # Redis配置
     redis:
+      connect-timeout: 1s
+      timeout: 1s
       host: localhost
       port: 6379
       database: 0
@@ -32,6 +34,10 @@ spring:
     username: guest
     password: guest
     virtual-host: /
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
     listener:
       simple:
         acknowledge-mode: auto # 消息处理成功后自动确认

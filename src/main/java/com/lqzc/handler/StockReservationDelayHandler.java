@@ -20,16 +20,21 @@ public class StockReservationDelayHandler {
 
     @PostConstruct
     public void listen() {
-        RBlockingQueue<String> blockingQueue =
-                redissonClient.getBlockingQueue(RedisConstant.MALL_STOCK_EXPIRE_QUEUE);
         Thread listenerThread = new Thread(() -> {
             while (!Thread.currentThread().isInterrupted()) {
                 try {
+                    RBlockingQueue<String> blockingQueue =
+                            redissonClient.getBlockingQueue(RedisConstant.MALL_STOCK_EXPIRE_QUEUE);
                     timeoutService.expire(blockingQueue.take());
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 } catch (Exception e) {
                     log.error("处理库存占位到期消息失败", e);
+                    try {
+                        Thread.sleep(1000);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
                 }
             }
         }, "mall-stock-reservation-expire-listener");

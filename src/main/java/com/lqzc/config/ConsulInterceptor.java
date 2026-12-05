@@ -1,14 +1,13 @@
 package com.lqzc.config;
 
-import com.lqzc.common.constant.RedisConstant;
 import com.lqzc.common.domain.UserRole;
 import com.lqzc.config.interceptor.AbstractAuthInterceptor;
 import com.lqzc.utils.UserContextHolder;
 import com.lqzc.mapper.UserRoleMapper;
+import com.lqzc.service.AdminSessionService;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
@@ -17,13 +16,13 @@ import java.util.Set;
 @Component
 public class ConsulInterceptor extends AbstractAuthInterceptor {
     @Resource
-    private StringRedisTemplate stringRedisTemplate;
+    private AdminSessionService adminSessionService;
     @Resource
     private UserRoleMapper userRoleMapper;
 
     @Override
     protected boolean doAuth(String token, HttpServletRequest request) {
-        String userId = stringRedisTemplate.opsForValue().get(RedisConstant.USER_TOKEN + token);
+        Long userId = adminSessionService.resolve(token);
         if (userId == null) {
             return false;
         }
@@ -34,7 +33,7 @@ public class ConsulInterceptor extends AbstractAuthInterceptor {
         }
 
         // 存入UserContextHolder
-        UserContextHolder.setUserId(Long.valueOf(userId));
+        UserContextHolder.setUserId(userId);
         UserContextHolder.setUserRoleId(userRole.getRoleId());
         UserContextHolder.setUserToken(token);
         return true;

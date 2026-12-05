@@ -263,15 +263,35 @@ CREATE TABLE IF NOT EXISTS `customer_coupon`
     `status` TINYINT NOT NULL DEFAULT 0 COMMENT '0未使用 1已使用 2已过期 3已作废',
     `code` VARCHAR(40) DEFAULT NULL COMMENT '券码',
     `obtained_channel` VARCHAR(30) DEFAULT '前台领取' COMMENT '获券渠道',
+    `source_message_id` VARCHAR(64) DEFAULT NULL COMMENT '发券MQ消息ID，用于消费幂等',
     `used_order_id` BIGINT DEFAULT NULL COMMENT '使用的订单',
     `use_time` DATETIME DEFAULT NULL COMMENT '使用时间',
     `expire_time` DATETIME DEFAULT NULL COMMENT '过期时间',
     `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
+    UNIQUE KEY `uniq_coupon_source_message` (`source_message_id`),
     KEY `idx_coupon_customer` (`customer_id`, `status`),
     KEY `idx_coupon_template` (`template_id`)
 ) ENGINE=InnoDB COMMENT='客户优惠券';
+
+-- 领券请求/发布待办；历史环境使用 coupon_claim_recovery_migration.sql
+CREATE TABLE IF NOT EXISTS `coupon_claim_request` (
+    `message_id` VARCHAR(64) NOT NULL,
+    `customer_id` BIGINT NOT NULL,
+    `template_id` BIGINT NOT NULL,
+    `title` VARCHAR(255) NOT NULL,
+    `expire_time` DATETIME DEFAULT NULL,
+    `status` VARCHAR(20) NOT NULL,
+    `last_error` VARCHAR(500) DEFAULT NULL,
+    `retry_count` INT NOT NULL DEFAULT 0 COMMENT '当前自动发布周期已尝试次数，包含首次发送',
+    `next_retry_at` DATETIME DEFAULT NULL COMMENT '下次自动补发或耗尽检查时间',
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`message_id`),
+    KEY `idx_coupon_claim_due` (`status`, `next_retry_at`, `update_time`),
+    KEY `idx_coupon_claim_customer` (`customer_id`, `template_id`, `create_time`)
+) ENGINE=InnoDB COMMENT='领券受理与可靠发布记录';
 
 -- ----------------------------
 -- 13. 客户收货地址表
@@ -397,6 +417,25 @@ CREATE TABLE IF NOT EXISTS `driver`
     KEY `idx_status` (`work_status`),
     KEY `idx_audit_status` (`audit_status`)
 ) ENGINE=InnoDB COMMENT='司机信息表';
+
+-- ----------------------------
+-- 20. 司机配送收益流水表
+-- ----------------------------
+CREATE TABLE IF NOT EXISTS `driver_income_log`
+(
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '收益流水ID',
+    `order_no` VARCHAR(30) NOT NULL COMMENT '订单号',
+    `driver_id` BIGINT NOT NULL COMMENT '司机ID',
+    `amount` DECIMAL(10,2) NOT NULL COMMENT '本次配送收益',
+    `message_id` VARCHAR(64) NOT NULL COMMENT 'MQ消息ID',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uniq_driver_income_order` (`order_no`),
+    UNIQUE KEY `uniq_driver_income_message` (`message_id`),
+    KEY `idx_driver_income_driver` (`driver_id`, `create_time`),
+    CONSTRAINT `fk_driver_income_driver` FOREIGN KEY (`driver_id`) REFERENCES `driver` (`id`) ON DELETE RESTRICT,
+    CONSTRAINT `fk_driver_income_order` FOREIGN KEY (`order_no`) REFERENCES `order_info` (`order_no`) ON DELETE RESTRICT
+) ENGINE=InnoDB COMMENT='司机配送收益流水';
 
 -- ====================================================================================
 --  插入模拟数据
@@ -561,3 +600,15 @@ INSERT INTO `inventory_log` (`item_id`, `log_type`, `amount_change`, `source_war
 VALUES (4, 2, -20, 2, '订单ORD202310270002销售出库');
 
 COMMIT;
+
+
+-- Run before deploying the Redis outage fallback. No stock balance or existing order is rewritten.
+CREATE TABLE IF NOT EXISTS admin_session (
+    token_hash CHAR(64) NOT NULL COMMENT 'SHA-256 of the opaque session token',
+    user_id BIGINT NOT NULL,
+    expires_at DATETIME(3) NOT NULL,
+    revoked TINYINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (token_hash),
+    KEY idx_admin_session_expiry (expires_at),
+    KEY idx_admin_session_user (user_id)
+) ENGINE=InnoDB COMMENT='Durable console sessions for Redis outages';

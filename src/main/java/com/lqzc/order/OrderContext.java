@@ -5,11 +5,12 @@ import com.lqzc.common.domain.LoyaltyPointsAccount;
 import com.lqzc.common.domain.LoyaltyPointsLog;
 import com.lqzc.common.domain.OrderInfo;
 import com.lqzc.common.exception.LianqingException;
+import com.lqzc.common.message.DriverIncomeMessage;
 import com.lqzc.config.RabbitMQConfig;
 import com.lqzc.mapper.OrderInfoMapper;
 import com.lqzc.service.LoyaltyPointsAccountService;
 import com.lqzc.service.LoyaltyPointsLogService;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import com.lqzc.service.ReliableRabbitPublisher;
 
 import java.util.Date;
 
@@ -23,19 +24,19 @@ public class OrderContext {
     private final OrderInfoMapper orderInfoMapper;
     private final LoyaltyPointsAccountService pointsAccountService;
     private final LoyaltyPointsLogService pointsLogService;
-    private final RabbitTemplate rabbitTemplate;
+    private final ReliableRabbitPublisher rabbitPublisher;
     private boolean adminOperation;
 
     public OrderContext(OrderInfo orderInfo,
                         OrderInfoMapper orderInfoMapper,
                         LoyaltyPointsAccountService pointsAccountService,
                         LoyaltyPointsLogService pointsLogService,
-                        RabbitTemplate rabbitTemplate) {
+                        ReliableRabbitPublisher rabbitPublisher) {
         this.orderInfo = orderInfo;
         this.orderInfoMapper = orderInfoMapper;
         this.pointsAccountService = pointsAccountService;
         this.pointsLogService = pointsLogService;
-        this.rabbitTemplate = rabbitTemplate;
+        this.rabbitPublisher = rabbitPublisher;
     }
 
     public OrderInfo getOrderInfo() {
@@ -69,9 +70,12 @@ public class OrderContext {
      * 发送派送完成后的加钱 MQ 消息。
      */
     public void sendAddMoneyMessage() {
-        rabbitTemplate.convertAndSend(RabbitMQConfig.ADD_MONEY_EXCHANGE,
+        DriverIncomeMessage message = new DriverIncomeMessage(orderInfo.getOrderNo());
+        rabbitPublisher.publish(RabbitMQConfig.ADD_MONEY_EXCHANGE,
                 RabbitMQConfig.ADD_MONEY_ROUTING_KEY,
-                orderInfo.getOrderNo());
+                message,
+                message.getMessageId(),
+                message.getBusinessKey());
     }
 
     /**

@@ -10,142 +10,171 @@ import org.redisson.api.RedissonClient;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
-/**
- * 商城库存预占服务。
- *
- * <p>MySQL 的 total_amount 是实际库存，Redis 的 available key 是扣除待支付占位后的
- * 可售库存。下单只操作 Redis 可售库存；支付成功后再使用 MySQL 乐观锁扣减实际库存。</p>
- */
+/** MySQL owns physical stock and durable pending orders; Redis is a rebuildable projection. */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class StockReservationService {
-
     private static final DefaultRedisScript<Long> RESERVE_SCRIPT = new DefaultRedisScript<>("""
-            local amount = tonumber(ARGV[1])
-            local held = tonumber(redis.call('get', KEYS[2]))
-            if held ~= nil then
-                if held == amount then
-                    return 2
-                end
-                return -2
-            end
             local stock = tonumber(redis.call('get', KEYS[1]))
-            if stock == nil then
-                return -1
-            end
-            if stock < amount then
-                return 0
-            end
+            local amount = tonumber(ARGV[1])
+            if stock == nil then return -1 end
+            if stock < amount then return 0 end
             redis.call('decrby', KEYS[1], amount)
             redis.call('set', KEYS[2], amount)
             return 1
             """, Long.class);
 
-    private static final DefaultRedisScript<Long> RELEASE_SCRIPT = new DefaultRedisScript<>("""
-            local amount = tonumber(redis.call('get', KEYS[2]))
-            if amount == nil then
-                return 0
-            end
-            redis.call('incrby', KEYS[1], amount)
-            redis.call('del', KEYS[2])
-            return amount
-            """, Long.class);
-
-    private static final DefaultRedisScript<Long> CONFIRM_SCRIPT = new DefaultRedisScript<>("""
-            return redis.call('del', KEYS[1])
-            """, Long.class);
-
     private final StringRedisTemplate stringRedisTemplate;
     private final RedissonClient redissonClient;
+    private final StockAvailabilityRepository availability;
+    private final StockProjectionService projection;
+    private final Object reservationResourceKey = new Object();
 
-    /**
-     * 原子预占单个商品的共享可售库存。
-     */
+    /** The inventory row stays locked until order + detail + creation history commit together. */
     public void reserve(String orderNo, Long itemId, int amount, int databaseStock) {
-        if (amount <= 0) {
-            throw new LianqingException("商品数量必须大于0");
+        requireTransaction();
+        if (amount <= 0) throw new LianqingException("商品数量必须大于0");
+        Map<String, Integer> reservations = transactionReservations();
+        String reservationId = orderNo + ":" + itemId;
+        Integer held = reservations.get(reservationId);
+        if (held != null) {
+            if (held != amount) throw new LianqingException("同一订单的库存占位数量不一致");
+            return;
         }
 
-        String availableKey = availableStockKey(itemId);
-        String holdKey = holdKey(orderNo, itemId);
-
-        // 首次访问时以 MySQL 实际库存初始化。SETNX 保证并发下只有一个请求初始化成功。
-        stringRedisTemplate.opsForValue().setIfAbsent(availableKey, String.valueOf(databaseStock));
-        Long result = stringRedisTemplate.execute(
-                RESERVE_SCRIPT,
-                List.of(availableKey, holdKey),
-                String.valueOf(amount)
-        );
-
-        if (result == null || result == -1L) {
-            throw new LianqingException("可售库存尚未初始化，请稍后重试");
+        int available = availability.available(itemId, true);
+        if (available < amount) throw new LianqingException("商品库存不足");
+        refreshAfterCompletion(itemId, orderNo);
+        try {
+            // Always rebuild before admitting a reservation, including after Redis
+            // loss or offline sales made while Redis was unavailable.
+            stringRedisTemplate.opsForValue().set(availableStockKey(itemId), String.valueOf(available));
+            Long result = stringRedisTemplate.execute(RESERVE_SCRIPT,
+                    List.of(availableStockKey(itemId), holdKey(orderNo, itemId)), String.valueOf(amount));
+            if (result == null || result != 1L) throw new LianqingException("可售库存预占失败，请稍后重试");
+        } catch (org.springframework.dao.DataAccessException e) {
+            throw new LianqingException("线上库存服务暂不可用，请稍后再试");
         }
-        if (result == -2L) {
-            throw new LianqingException("同一订单的库存占位数量不一致");
-        }
-        if (result == 0L) {
-            throw new LianqingException("商品库存不足");
-        }
-        // result=2 表示同一订单的重复请求，直接按幂等成功处理。
-        log.debug("库存预占成功: orderNo={}, itemId={}, amount={}, idempotent={}",
-                orderNo, itemId, amount, result == 2L);
+        reservations.put(reservationId, amount);
     }
 
-    /**
-     * 取消或超时后原子归还可售库存。hold key 的删除让重复释放天然幂等。
-     */
-    public void release(String orderNo, Long itemId) {
-        Long released = stringRedisTemplate.execute(
-                RELEASE_SCRIPT,
-                List.of(availableStockKey(itemId), holdKey(orderNo, itemId))
-        );
-        if (released != null && released > 0) {
-            log.info("库存占位已释放: orderNo={}, itemId={}, amount={}", orderNo, itemId, released);
-        }
+    @SuppressWarnings("unchecked")
+    private Map<String, Integer> transactionReservations() {
+        Map<String, Integer> held = (Map<String, Integer>)
+                TransactionSynchronizationManager.getResource(reservationResourceKey);
+        if (held != null) return held;
+        Map<String, Integer> created = new HashMap<>();
+        TransactionSynchronizationManager.bindResource(reservationResourceKey, created);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                TransactionSynchronizationManager.unbindResourceIfPossible(reservationResourceKey);
+            }
+        });
+        return created;
     }
+
+    /** Rebuild rather than increment: duplicate/late releases cannot inflate stock. */
+    public void release(String orderNo, Long itemId) { rebuildQuietly(itemId, orderNo); }
 
     public void releaseAll(String orderNo, Collection<Long> itemIds) {
-        itemIds.forEach(itemId -> release(orderNo, itemId));
+        itemIds.stream().distinct().sorted().forEach(itemId -> release(orderNo, itemId));
     }
 
-    /**
-     * 支付成功后只确认并删除占位，不能把共享可售库存加回去。
-     */
-    public void confirmAll(String orderNo, Collection<Long> itemIds) {
-        itemIds.forEach(itemId -> stringRedisTemplate.execute(
-                CONFIRM_SCRIPT,
-                List.of(holdKey(orderNo, itemId))
-        ));
+    public void confirmAll(String orderNo, Collection<Long> itemIds) { releaseAll(orderNo, itemIds); }
+
+    /** Protect existing mall reservations using MySQL even while Redis is unavailable. */
+    public void reduceAvailableForCommittedSale(Long itemId, int amount, int databaseStock) {
+        requireTransaction();
+        if (amount <= 0) throw new LianqingException("库存扣减数量必须大于0");
+        if (availability.available(itemId, true) < amount) {
+            throw new LianqingException("商品库存不足或已被待支付订单占用");
+        }
+        // Redis failure must not roll back the sale. Refresh only after completion.
+        refreshAfterCompletion(itemId, null);
     }
 
-    /**
-     * 延迟消息包含订单号和商品 ID。即使数据库事务未提交便宕机，消费者也能释放孤儿占位。
-     */
+    public void increaseAvailableAfterCommit(Long itemId, int amount, int databaseStockBeforeChange) {
+        if (amount > 0) refreshAfterCompletion(itemId, null);
+    }
+
+    public int getAvailableStock(Long itemId, int databaseStock) {
+        // Do not spend a Redis timeout on every displayed product during an outage.
+        // Physical stock alone would forget unpaid reservations, so read the durable view.
+        return availability.available(itemId, false);
+    }
+
+    /** Rankings are optional and cannot undo a committed transaction. */
+    public void recordSaleAfterCommit(String model, int amount) {
+        Runnable update = () -> {
+            try {
+                stringRedisTemplate.opsForZSet().incrementScore(RedisConstant.HOT_SALES, model, amount);
+            } catch (RuntimeException e) {
+                log.warn("成交已提交，暂无法更新热销榜: model={}", model);
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() { update.run(); }
+            });
+        } else update.run();
+    }
+
+    private void refreshAfterCompletion(Long itemId, String orderNo) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) { rebuildQuietly(itemId, orderNo); }
+            });
+        } else rebuildQuietly(itemId, orderNo);
+    }
+
+    private void rebuildQuietly(Long itemId, String orderNo) {
+        try {
+            projection.rebuild(itemId, orderNo);
+        } catch (RuntimeException e) {
+            // Admission always rebuilds under the same MySQL row lock, including
+            // across app instances, so stale cache values cannot admit extra orders.
+            log.warn("可售库存投影暂未更新，下次线上预占前重建: itemId={}", itemId);
+        }
+    }
+
+    private void requireTransaction() {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.isSynchronizationActive()) {
+            throw new IllegalStateException("库存预占或扣减必须在数据库事务中执行");
+        }
+    }
+
     public void scheduleExpiration(String orderNo, Collection<Long> itemIds) {
-        String message = orderNo + "|" + itemIds.stream()
-                .map(String::valueOf)
-                .collect(Collectors.joining(","));
-        RBlockingQueue<String> blockingQueue = redissonClient.getBlockingQueue(RedisConstant.MALL_STOCK_EXPIRE_QUEUE);
-        RDelayedQueue<String> delayedQueue = redissonClient.getDelayedQueue(blockingQueue);
-        delayedQueue.offer(message, RedisConstant.MALL_STOCK_HOLD_MINUTES, TimeUnit.MINUTES);
+        try {
+            String message = orderNo + "|" + itemIds.stream().map(String::valueOf).collect(Collectors.joining(","));
+            RBlockingQueue<String> queue = redissonClient.getBlockingQueue(RedisConstant.MALL_STOCK_EXPIRE_QUEUE);
+            RDelayedQueue<String> delayed = redissonClient.getDelayedQueue(queue);
+            delayed.offer(message, RedisConstant.MALL_STOCK_HOLD_MINUTES, TimeUnit.MINUTES);
+        } catch (RuntimeException e) {
+            log.warn("暂无法投递订单超时消息，由数据库定时扫描兜底: orderNo={}", orderNo);
+        }
     }
 
     public ExpirationMessage parseExpirationMessage(String message) {
         String[] parts = message.split("\\|", 2);
-        if (parts.length != 2 || parts[0].isBlank()) {
-            throw new IllegalArgumentException("非法库存占位到期消息: " + message);
-        }
-        List<Long> itemIds = parts[1].isBlank()
-                ? List.of()
+        if (parts.length != 2 || parts[0].isBlank()) throw new IllegalArgumentException("非法库存占位到期消息");
+        List<Long> ids = parts[1].isBlank() ? List.of()
                 : List.of(parts[1].split(",")).stream().map(Long::valueOf).toList();
-        return new ExpirationMessage(parts[0], itemIds);
+        return new ExpirationMessage(parts[0], ids);
     }
 
     private String availableStockKey(Long itemId) {
@@ -156,6 +185,5 @@ public class StockReservationService {
         return RedisConstant.MALL_STOCK_HOLD_PREFIX + "{" + itemId + "}:" + orderNo;
     }
 
-    public record ExpirationMessage(String orderNo, List<Long> itemIds) {
-    }
+    public record ExpirationMessage(String orderNo, List<Long> itemIds) { }
 }

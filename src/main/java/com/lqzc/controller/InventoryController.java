@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 @Tag(name = "库存管理相关接口")
@@ -45,6 +46,7 @@ public class InventoryController {
      */
     @Operation(summary = "修改库存商品", description = "修改库存商品信息")
     @PutMapping("/items-change")
+    @Transactional(rollbackFor = Exception.class)
     public Result<?> itemsChange(@Parameter(description = "库存修改请求参数", required = true) @RequestBody ItemsChangeReq request) {
         inventoryItemService.itemsChange(request);
         return Result.success();

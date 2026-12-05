@@ -168,7 +168,7 @@ public class MallOrderController {
         }
         
         // 合并重复商品，避免同一订单使用同一个 hold key 时少占库存。
-        Map<Long, Integer> requestedAmounts = new LinkedHashMap<>();
+        Map<Long, Integer> requestedAmounts = new java.util.TreeMap<>();
         for (MallOrderCreateReq.OrderItem item : req.getItems()) {
             if (item.getItemId() == null || item.getAmount() == null || item.getAmount() <= 0) {
                 throw new LianqingException("商品和数量参数不正确");
@@ -212,12 +212,12 @@ public class MallOrderController {
                 orderDetails.add(detail);
             }
 
-            // 消息先入 Redisson 延迟队列。后续数据库事务失败时，回调立即补偿；
-            // 极端宕机情况下，到期消息仍能根据携带的商品 ID 释放孤儿占位。
+            // Redisson accelerates expiry; the database scanner also closes expired orders.
+            // Each reservation registers its own commit/rollback projection refresh.
             stockReservationService.scheduleExpiration(orderNo, reservedItemIds);
-            registerReservationRollback(orderNo, reservedItemIds);
         } catch (RuntimeException e) {
-            stockReservationService.releaseAll(orderNo, reservedItemIds);
+            // The transaction must finish before rebuilding; rebuilding here would
+            // wait on this transaction's own inventory locks.
             throw e;
         }
         
@@ -608,21 +608,6 @@ public class MallOrderController {
         } else {
             release.run();
         }
-    }
-
-    private void registerReservationRollback(String orderNo, List<Long> itemIds) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            throw new IllegalStateException("创建订单必须在事务中执行");
-        }
-        List<Long> reservedItems = List.copyOf(itemIds);
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCompletion(int status) {
-                if (status != TransactionSynchronization.STATUS_COMMITTED) {
-                    stockReservationService.releaseAll(orderNo, reservedItems);
-                }
-            }
-        });
     }
 
     private void deductPoints(Long customerId, int points, Long orderId) {

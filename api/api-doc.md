@@ -514,10 +514,11 @@
   ```json
   {
     "code": 200,
-    "message": "领取成功",
-    "data": null
+    "message": "领取申请已受理，正在发券",
+    "data": { "message_id": "UUID", "status": "PROCESSING" }
   }
   ```
+- **最终状态**: `GET /mall/coupon/receive-status/{messageId}`，以 `SUCCEEDED` 表示已落库，`REVIEW` 表示需要人工排查。
 
 #### **5.4.3. 我的优惠券**
 - **Endpoint**: `GET /mall/coupon/my-coupons`

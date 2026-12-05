@@ -6,6 +6,7 @@ import lombok.NoArgsConstructor;
 
 import java.io.Serializable;
 import java.util.Date;
+import java.util.UUID;
 
 /**
  * 优惠券领取消息体
@@ -17,6 +18,12 @@ import java.util.Date;
 public class CouponReceiveMessage implements Serializable {
     
     private static final long serialVersionUID = 1L;
+
+    /** 全局唯一消息ID，用于Publisher Confirm和消费幂等 */
+    private String messageId;
+
+    /** 业务标识，便于日志追踪 */
+    private String businessKey;
     
     /** 用户ID */
     private Long customerId;
@@ -34,6 +41,8 @@ public class CouponReceiveMessage implements Serializable {
     private Long timestamp;
     
     public CouponReceiveMessage(Long customerId, Long templateId, String title, Date expireTime) {
+        this.messageId = UUID.randomUUID().toString();
+        this.businessKey = "coupon:" + customerId + ":" + templateId;
         this.customerId = customerId;
         this.templateId = templateId;
         this.title = title;
@@ -41,4 +50,3 @@ public class CouponReceiveMessage implements Serializable {
         this.timestamp = System.currentTimeMillis();
     }
 }
-

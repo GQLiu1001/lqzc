@@ -29,13 +29,13 @@ import com.lqzc.service.CustomerCouponService;
 import com.lqzc.service.LoyaltyPointsAccountService;
 import com.lqzc.service.LoyaltyPointsLogService;
 import com.lqzc.service.OrderInfoService;
+import com.lqzc.service.ReliableRabbitPublisher;
 import com.lqzc.utils.OrderNumberGenerator;
 import jakarta.annotation.Resource;
 import org.redisson.api.RBlockingQueue;
 import org.redisson.api.RDelayedQueue;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.BeanUtils;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -73,7 +73,7 @@ public class OrderInfoServiceImpl extends ServiceImpl<OrderInfoMapper, OrderInfo
     private RedissonClient redissonClient;
 
     @Resource
-    private RabbitTemplate rabbitTemplate;
+    private ReliableRabbitPublisher rabbitPublisher;
     @Resource
     private OrderStateFactory orderStateFactory;
 
@@ -291,7 +291,7 @@ public class OrderInfoServiceImpl extends ServiceImpl<OrderInfoMapper, OrderInfo
         String orderNo = OrderNumberGenerator.generateOrderNumber();
         orderInfo.setDispatchStatus(DispatchConstant.WAITING_DISPATCH);
         orderInfo.setOrderNo(orderNo);
-        orderInfo.setOrderSource(orderInfo.getOrderSource() == null ? 1 : orderInfo.getOrderSource());
+        orderInfo.setOrderSource(2); // 后台成交已扣实物库存，不属于商城待支付预占
         orderInfo.setPayableAmount(orderInfo.getPayableAmount() == null ? orderInfo.getTotalPrice() : orderInfo.getPayableAmount());
         orderInfo.setDiscountAmount(orderInfo.getDiscountAmount() == null ? BigDecimal.ZERO : orderInfo.getDiscountAmount());
         orderInfo.setOrderStatus(orderInfo.getOrderStatus() == null ? 0 : orderInfo.getOrderStatus());
@@ -335,7 +335,7 @@ public class OrderInfoServiceImpl extends ServiceImpl<OrderInfoMapper, OrderInfo
         String orderNo = OrderNumberGenerator.generateOrderNumber();
         orderInfo.setDispatchStatus(DispatchConstant.WAITING_DISPATCH);
         orderInfo.setOrderNo(orderNo);
-        orderInfo.setOrderSource(orderInfo.getOrderSource() == null ? 1 : orderInfo.getOrderSource());
+        orderInfo.setOrderSource(2); // 后台成交已扣实物库存，不属于商城待支付预占
         orderInfo.setPayableAmount(orderInfo.getPayableAmount() == null ? orderInfo.getTotalPrice() : orderInfo.getPayableAmount());
         orderInfo.setDiscountAmount(orderInfo.getDiscountAmount() == null ? BigDecimal.ZERO : orderInfo.getDiscountAmount());
         orderInfo.setOrderStatus(orderInfo.getOrderStatus() == null ? 0 : orderInfo.getOrderStatus());
@@ -397,7 +397,7 @@ public class OrderInfoServiceImpl extends ServiceImpl<OrderInfoMapper, OrderInfo
     }
 
     private OrderContext buildContext(OrderInfo orderInfo) {
-        return new OrderContext(orderInfo, orderInfoMapper, pointsAccountService, pointsLogService, rabbitTemplate);
+        return new OrderContext(orderInfo, orderInfoMapper, pointsAccountService, pointsLogService, rabbitPublisher);
     }
 
     //生成订单之后，发送延迟消息
@@ -419,7 +419,6 @@ public class OrderInfoServiceImpl extends ServiceImpl<OrderInfoMapper, OrderInfo
     }
 
 }
-
 
 
 

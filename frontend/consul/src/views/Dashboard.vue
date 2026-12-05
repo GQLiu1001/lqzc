@@ -186,6 +186,10 @@ onUnmounted(() => {
               <el-icon><DocumentCopy /></el-icon>
               <template #title>优惠券管理</template>
             </el-menu-item>
+            <el-menu-item index="/dashboard/coupon/failures">
+              <el-icon><DocumentCopy /></el-icon>
+              <template #title>领券异常处理</template>
+            </el-menu-item>
             <el-menu-item index="/dashboard/points/list">
               <el-icon><Document /></el-icon>
               <template #title>积分管理</template>

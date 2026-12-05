@@ -132,6 +132,11 @@ const router = createRouter({
           name: 'coupon-list',
           component: () => import('@/views/coupon/CouponList.vue'),
         },
+        {
+          path: 'coupon/failures',
+          name: 'coupon-failures',
+          component: () => import('@/views/coupon/CouponFailures.vue'),
+        },
         // 积分管理
         {
           path: 'points/list',

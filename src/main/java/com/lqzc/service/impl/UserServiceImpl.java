@@ -3,7 +3,6 @@ package com.lqzc.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.lqzc.common.constant.RedisConstant;
 import com.lqzc.common.domain.User;
 import com.lqzc.common.domain.UserRole;
 import com.lqzc.common.records.UserListRecord;
@@ -11,16 +10,14 @@ import com.lqzc.common.req.UserChangeInfoReq;
 import com.lqzc.common.resp.UserLoginResp;
 import com.lqzc.mapper.UserRoleMapper;
 import com.lqzc.service.UserService;
+import com.lqzc.service.AdminSessionService;
 import com.lqzc.mapper.UserMapper;
 import com.lqzc.utils.UserContextHolder;
 import jakarta.annotation.Resource;
 import org.springframework.beans.BeanUtils;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 
 /**
 * @author rabbittank
@@ -34,7 +31,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     @Resource
     private UserMapper userMapper;
     @Resource
-    private StringRedisTemplate stringRedisTemplate;
+    private AdminSessionService adminSessionService;
     @Resource
     private UserRoleMapper userRoleMapper;
     @Override
@@ -90,11 +87,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         if (user == null) {
             throw new RuntimeException("未知用户");
         }
-        String token = UserContextHolder.getUserToken();
-        if (!stringRedisTemplate.hasKey(RedisConstant.USER_TOKEN + token)) {
-            token = UUID.randomUUID().toString();
-            stringRedisTemplate.opsForValue().set(RedisConstant.USER_TOKEN+token, String.valueOf(user.getId()),RedisConstant.USER_TOKEN_AVATIME, TimeUnit.HOURS);
-        }
+        String token = adminSessionService.create(user.getId());
         Long roleId = userMapper.getUserRoleId(user.getId());
         UserLoginResp resp = new UserLoginResp();
         BeanUtils.copyProperties(user, resp);

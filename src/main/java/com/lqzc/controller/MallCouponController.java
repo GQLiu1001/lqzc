@@ -14,15 +14,14 @@ import com.lqzc.common.resp.MyCouponResp;
 import com.lqzc.config.CouponSentinelConfig;
 import com.lqzc.service.CouponTemplateService;
 import com.lqzc.service.CustomerCouponService;
-import com.lqzc.common.message.CouponReceiveMessage;
-import com.lqzc.config.RabbitMQConfig;
 import com.lqzc.utils.UserContextHolder;
+import com.lqzc.service.CouponClaimService;
+import com.lqzc.service.CouponClaimRepository;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.web.bind.annotation.*;
@@ -49,37 +48,8 @@ public class MallCouponController {
     private final CouponTemplateService couponTemplateService;
     private final CustomerCouponService customerCouponService;
     private final StringRedisTemplate stringRedisTemplate;
-    private final RabbitTemplate rabbitTemplate;
-
-    /** Redis key前缀：优惠券库存 */
-    private static final String COUPON_STOCK_KEY = "coupon:stock:";
-    /** Redis key前缀：用户已领取数量 */
-    private static final String COUPON_USER_RECEIVED_KEY = "coupon:user:received:";
-
-    /**
-     * 抢券Lua脚本
-     * <p>
-     * 原子性操作：检查库存、检查用户限领、扣减库存、记录领取
-     * </p>
-     * KEYS[1]: 库存key
-     * KEYS[2]: 用户领取记录key
-     * ARGV[1]: 每人限领数量
-     * 返回值: 1=成功, 0=库存不足, -1=已达领取上限
-     */
-    private static final String GRAB_COUPON_LUA_SCRIPT = """
-            local stock = tonumber(redis.call('get', KEYS[1]) or 0)
-            if stock <= 0 then
-                return 0
-            end
-            local received = tonumber(redis.call('get', KEYS[2]) or 0)
-            local limit = tonumber(ARGV[1])
-            if received >= limit then
-                return -1
-            end
-            redis.call('decr', KEYS[1])
-            redis.call('incr', KEYS[2])
-            return 1
-            """;
+    private final CouponClaimService couponClaimService;
+    private final CouponClaimRepository couponClaims;
 
     @Operation(summary = "领券中心列表", description = "获取当前可领取的优惠券模板")
     @GetMapping("/market")
@@ -134,7 +104,7 @@ public class MallCouponController {
             fallback = "handleReceiveFallback",
             exceptionsToIgnore = {LianqingException.class}
     )
-    public Result<Void> receive(@Parameter(description = "模板ID") @PathVariable Long templateId) {
+    public Result<Map<String, String>> receive(@Parameter(description = "模板ID") @PathVariable Long templateId) {
         Long customerId = UserContextHolder.getCustomerId();
         
         // 1. 查询优惠券模板
@@ -155,42 +125,20 @@ public class MallCouponController {
         }
         
         // 2. 初始化Redis库存（如果不存在）
-        String stockKey = COUPON_STOCK_KEY + templateId;
-        String userReceivedKey = COUPON_USER_RECEIVED_KEY + templateId + ":" + customerId;
-        
         // 检查并初始化库存到Redis
         initCouponStock(templateId, template);
-        
-        // 3. 执行Lua脚本抢券
-        DefaultRedisScript<Long> script = new DefaultRedisScript<>(GRAB_COUPON_LUA_SCRIPT, Long.class);
-        Long result = stringRedisTemplate.execute(
-                script,
-                Arrays.asList(stockKey, userReceivedKey),
-                String.valueOf(template.getPerUserLimit() != null ? template.getPerUserLimit() : 1)
-        );
-        
-        if (result == null || result == 0) {
-            throw new LianqingException("优惠券已被抢光");
-        }
-        if (result == -1) {
-            throw new LianqingException("已达领取上限");
-        }
-        
-        // 4. 发送MQ消息，异步保存领券记录到数据库
-        CouponReceiveMessage message = new CouponReceiveMessage(
-                customerId, 
-                templateId, 
-                template.getTitle(), 
-                template.getValidTo()
-        );
-        rabbitTemplate.convertAndSend(
-                RabbitMQConfig.COUPON_RECEIVE_EXCHANGE,
-                RabbitMQConfig.COUPON_RECEIVE_ROUTING_KEY,
-                message
-        );
-        log.debug("发送领券消息: customerId={}, templateId={}", customerId, templateId);
-        
-        return Result.success();
+
+        // 先写待发送记录，再由 Lua 原子预扣；MQ 失败时后台可使用同一个消息ID补发。
+        var message = couponClaimService.accept(customerId, templateId, template.getTitle(),
+                template.getValidTo(), template.getPerUserLimit() == null ? 1 : template.getPerUserLimit());
+        return new Result<>(200, "领取申请已受理，正在发券",
+                Map.of("message_id", message.getMessageId(), "status", "PROCESSING"));
+    }
+
+    @GetMapping("/receive-status/{messageId}")
+    public Result<Map<String, String>> receiveStatus(@PathVariable String messageId) {
+        String status = couponClaimService.status(messageId, UserContextHolder.getCustomerId());
+        return Result.success(Map.of("message_id", messageId, "status", status));
     }
 
     @Operation(summary = "我的优惠券", description = "查询当前用户的优惠券列表")
@@ -249,8 +197,8 @@ public class MallCouponController {
      * 初始化优惠券库存到Redis（使用SETNX原子操作，避免重复初始化）
      */
     private void initCouponStock(Long templateId, CouponTemplate template) {
-        String stockKey = COUPON_STOCK_KEY + templateId;
-        String lockKey = "coupon:init:lock:" + templateId;
+        String stockKey = CouponClaimService.stockKey(templateId);
+        String lockKey = "coupon:{" + templateId + "}:init:lock";
         
         // 先快速检查库存key是否存在（大部分请求直接返回）
         String existingStock = stringRedisTemplate.opsForValue().get(stockKey);
@@ -259,7 +207,8 @@ public class MallCouponController {
         }
         
         // 使用SETNX获取初始化锁，只有一个线程能初始化
-        Boolean locked = stringRedisTemplate.opsForValue().setIfAbsent(lockKey, "1", 10, TimeUnit.SECONDS);
+        String lockToken = UUID.randomUUID().toString();
+        Boolean locked = stringRedisTemplate.opsForValue().setIfAbsent(lockKey, lockToken, 10, TimeUnit.SECONDS);
         if (Boolean.TRUE.equals(locked)) {
             try {
                 // 双重检查
@@ -272,30 +221,43 @@ public class MallCouponController {
                         new LambdaQueryWrapper<CustomerCoupon>()
                                 .eq(CustomerCoupon::getTemplateId, templateId)
                 );
-                int remainStock = (template.getTotalIssued() != null ? template.getTotalIssued() : 0) - (int) receivedCount;
-                remainStock = Math.max(0, remainStock);
+                long outstanding = couponClaims.outstandingCount(templateId);
+                long remainStock = Math.max(0,
+                        (template.getTotalIssued() == null ? 0 : template.getTotalIssued()) - receivedCount - outstanding);
                 
                 // 设置库存
-                stringRedisTemplate.opsForValue().set(stockKey, String.valueOf(remainStock), 7, TimeUnit.DAYS);
+                // No TTL while an activity is open: expiring the stock key could reinitialize it
+                // from DB while accepted but not yet persisted claims are still in flight.
+                stringRedisTemplate.opsForValue().set(stockKey, String.valueOf(remainStock));
                 log.info("初始化优惠券库存到Redis: templateId={}, remainStock={}", templateId, remainStock);
             } finally {
-                stringRedisTemplate.delete(lockKey);
+                stringRedisTemplate.execute(new DefaultRedisScript<>(
+                                "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end",
+                                Long.class),
+                        Collections.singletonList(lockKey), lockToken);
             }
         }
-        // 未获取到锁的线程，等待一下让初始化完成
+        // Other requests must not continue to reserve against an absent stock key.
         else {
-            try {
-                Thread.sleep(50);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+            for (int attempt = 0; attempt < 240; attempt++) {
+                if (stringRedisTemplate.hasKey(stockKey)) {
+                    return;
+                }
+                try {
+                    Thread.sleep(50);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new LianqingException("库存初始化被中断，请稍后重试");
+                }
             }
+            throw new LianqingException("库存初始化超时，请稍后重试");
         }
     }
 
     /**
      * Sentinel限流/熔断处理
      */
-    public Result<Void> handleReceiveBlock(Long templateId, BlockException e) {
+    public Result<Map<String, String>> handleReceiveBlock(Long templateId, BlockException e) {
         Long customerId = UserContextHolder.getCustomerId();
         log.warn("抢券请求被Sentinel拦截: templateId={}, customerId={}, blockType={}",
                 templateId, customerId, e.getClass().getSimpleName());
@@ -312,7 +274,7 @@ public class MallCouponController {
     /**
      * Sentinel异常降级处理
      */
-    public Result<Void> handleReceiveFallback(Long templateId, Throwable throwable) {
+    public Result<Map<String, String>> handleReceiveFallback(Long templateId, Throwable throwable) {
         Long customerId = UserContextHolder.getCustomerId();
         log.error("抢券接口触发异常降级: templateId={}, customerId={}, error={}",
                 templateId, customerId, throwable.getMessage(), throwable);
