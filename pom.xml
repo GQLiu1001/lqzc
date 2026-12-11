@@ -53,6 +53,11 @@
 
     <dependencies>
         <dependency>
+            <groupId>com.flexpool</groupId>
+            <artifactId>flexpool-spring-boot-starter</artifactId>
+            <version>0.1.0-SNAPSHOT</version>
+        </dependency>
+        <dependency>
             <groupId>com.github.binarywang</groupId>
             <artifactId>weixin-java-miniapp</artifactId>
             <version>${weixin-java-miniapp}</version>
