@@ -52,16 +52,18 @@ public interface OrderInfoService extends IService<OrderInfo> {
      * 创建新订单
      *
      * @param request 订单创建请求参数
+     * @return 生成的订单号
      */
-    void newOrder(OrderNewReq request);
+    String newOrder(OrderNewReq request);
 
     /**
      * 创建新订单（指定配送地址）
      *
      * @param request         订单创建请求参数
      * @param deliveryAddress 配送地址
+     * @return 生成的订单号
      */
-    void newOrder(OrderNewReq request, String deliveryAddress);
+    String newOrder(OrderNewReq request, String deliveryAddress);
 
     /**
      * 派单操作

@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
-import * as echarts from 'echarts';
+import * as echarts from 'echarts/core';
+import { BarChart, LineChart } from 'echarts/charts';
+import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
+import { CanvasRenderer } from 'echarts/renderers';
 import { useRouter } from 'vue-router';
 import { Box, Document, Search, Service, Upload } from '@element-plus/icons-vue';
 import { fetchSalesTrend, fetchTopProducts } from '@/api/sales';
 import { useUserStore } from '@/stores/user';
+
+echarts.use([BarChart, LineChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer]);
 
 const router = useRouter();
 const userStore = useUserStore();

@@ -257,7 +257,7 @@ public class OrderInfoServiceImpl extends ServiceImpl<OrderInfoMapper, OrderInfo
     
     @Transactional(rollbackFor = Exception.class)
     @Override
-    public void newOrder(OrderNewReq request) {
+    public String newOrder(OrderNewReq request) {
         //添加orderInfo 总订单
         OrderInfo orderInfo = new OrderInfo();
         BeanUtils.copyProperties(request, orderInfo);
@@ -296,11 +296,12 @@ public class OrderInfoServiceImpl extends ServiceImpl<OrderInfoMapper, OrderInfo
                 throw new RuntimeException("创建子订单失败");
             }
         }
+        return orderNo;
     }
 
     @Transactional(rollbackFor = Exception.class)
     @Override
-    public void newOrder(OrderNewReq request,String deliveryAddress) {
+    public String newOrder(OrderNewReq request,String deliveryAddress) {
         //添加orderInfo 总订单
         OrderInfo orderInfo = new OrderInfo();
         orderInfo.setDeliveryAddress(deliveryAddress);
@@ -340,6 +341,7 @@ public class OrderInfoServiceImpl extends ServiceImpl<OrderInfoMapper, OrderInfo
                 throw new RuntimeException("创建子订单失败");
             }
         }
+        return orderNo;
     }
 
     @Transactional(rollbackFor = Exception.class)

@@ -74,21 +74,29 @@ public class InventoryLogServiceImpl extends ServiceImpl<InventoryLogMapper, Inv
 
     @Override
     public void postOutboundLog(List<OrderNewReq.OrderNewItem> items) {
+        postOutboundLog(items, null);
+    }
+
+    @Override
+    public void postOutboundLog(List<OrderNewReq.OrderNewItem> items, String orderNo) {
         items.forEach(item -> {
             Long itemId = item.getItemId();
             //根据itemId获取信息（warehouseNum）
             InventoryItem inventoryItem = inventoryItemMapper.selectById(itemId);
             Integer quantity = item.getAmount();
             Integer sourceWarehouse = inventoryItem.getWarehouseNum();
-            //创建要插入的日志
+            //创建要插入的日志（出库统一记负数，与预设 SQL 及 C 端支付出库保持一致）
             InventoryLog inventoryLog = new InventoryLog();
             inventoryLog.setItemId(itemId);
             inventoryLog.setLogType(LogConstant.OUTBOUND);
-            inventoryLog.setAmountChange(quantity);
+            inventoryLog.setAmountChange(quantity == null ? 0 : -Math.abs(quantity));
             inventoryLog.setSourceWarehouse(sourceWarehouse);
             inventoryLog.setUpdateTime(new Date());
             inventoryLog.setCreateTime(new Date());
-            inventoryLog.setRemark(inventoryItem.getModel()+"出库");
+            String remark = (orderNo != null && !orderNo.isBlank())
+                    ? "订单" + orderNo + "销售出库"
+                    : inventoryItem.getModel() + "出库";
+            inventoryLog.setRemark(remark);
             int insert = inventoryLogMapper.insert(inventoryLog);
             if (insert == 0) {
                 throw new LianqingException("插入子订单出库log失败");

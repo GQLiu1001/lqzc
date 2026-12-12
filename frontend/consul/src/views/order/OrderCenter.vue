@@ -24,6 +24,7 @@ import {
   getOptionTagType,
   getUnitLabel
 } from '@/constants/enums';
+import { getAdminCustomerList, getCustomerAddresses, type CustomerAddress } from '@/api/customer';
 import { useInventoryCatalogStore } from '@/stores/inventoryCatalog';
 
 interface DraftOrderLine {
@@ -164,6 +165,34 @@ const saveOrderMeta = async () => {
   }
 };
 
+// 客户下拉选项（新建订单用）
+const customerOptions = ref<{ id: number; nickname: string; phone: string; level?: number }[]>([]);
+const customerLoading = ref(false);
+const customerKeyword = ref('');
+
+const filteredCustomerOptions = computed(() => {
+  const kw = customerKeyword.value.trim().toLowerCase();
+  if (!kw) return customerOptions.value;
+  return customerOptions.value.filter(
+    (c) => c.nickname?.toLowerCase().includes(kw) || c.phone?.includes(kw)
+  );
+});
+
+const loadCustomerOptions = async () => {
+  if (customerOptions.value.length > 0 || customerLoading.value) return;
+  customerLoading.value = true;
+  try {
+    const res: any = await getAdminCustomerList({ current: 1, size: 200 });
+    if (res.data?.code === 200 && res.data?.data?.records) {
+      customerOptions.value = res.data.data.records;
+    }
+  } catch (err) {
+    console.error('加载客户列表失败:', err);
+  } finally {
+    customerLoading.value = false;
+  }
+};
+
 // 新建订单抽屉
 const createDrawer = ref(false);
 const createSubmitting = ref(false);
@@ -194,6 +223,8 @@ const hasStockOverflow = computed(() =>
 
 const openCreate = () => {
   catalog.ensureLoaded(true);
+  loadCustomerOptions();
+  customerKeyword.value = '';
   createForm.customer_phone = '';
   createForm.remark = '';
   createForm.items = [emptyLine()];
@@ -278,6 +309,8 @@ const submitCreate = async () => {
 // 派送弹窗
 const dispatchDialog = ref(false);
 const dispatchSubmitting = ref(false);
+const dispatchAddrLoading = ref(false);
+const dispatchAddresses = ref<{ label: string; value: string; receiver: string; isDefault: boolean }[]>([]);
 const dispatchForm = reactive({
   id: 0,
   order_no: '',
@@ -288,7 +321,7 @@ const dispatchForm = reactive({
   remark: ''
 });
 
-const openDispatch = (row: OrderListItem) => {
+const openDispatch = async (row: OrderListItem) => {
   Object.assign(dispatchForm, {
     id: row.id,
     order_no: row.order_no,
@@ -298,7 +331,33 @@ const openDispatch = (row: OrderListItem) => {
     goods_weight: 100,
     remark: row.remark || ''
   });
+  dispatchAddresses.value = [];
   dispatchDialog.value = true;
+
+  if (!row.customer_phone) return;
+  dispatchAddrLoading.value = true;
+  try {
+    const res: any = await getCustomerAddresses(row.customer_phone);
+    const list: CustomerAddress[] = res.data?.data || [];
+    dispatchAddresses.value = list.map((a) => {
+      const fullAddr = `${a.province || ''}${a.city || ''}${a.district || ''} ${a.detail || ''}`.trim();
+      return {
+        label: fullAddr,
+        value: fullAddr,
+        receiver: `${a.receiver_name || ''} ${a.receiver_phone || ''}`.trim(),
+        isDefault: a.is_default === 1
+      };
+    });
+    if (!dispatchForm.delivery_address && dispatchAddresses.value.length > 0) {
+      const preferred =
+        dispatchAddresses.value.find((a) => a.isDefault) || dispatchAddresses.value[0];
+      dispatchForm.delivery_address = preferred.value;
+    }
+  } catch (err) {
+    console.error('拉取客户收货地址失败:', err);
+  } finally {
+    dispatchAddrLoading.value = false;
+  }
 };
 
 const submitDispatch = async () => {
@@ -583,8 +642,31 @@ onMounted(() => {
   <!-- 新建订单抽屉 -->
   <el-drawer v-model="createDrawer" title="新建线下订单" size="600px">
     <el-form label-position="top">
-      <el-form-item label="客户手机号" required>
-        <el-input v-model="createForm.customer_phone" placeholder="请输入 11 位客户手机号" maxlength="11" />
+      <el-form-item label="选择客户（支持搜索昵称 / 手机号，也可直接输入新手机号）" required>
+        <el-select
+          v-model="createForm.customer_phone"
+          filterable
+          allow-create
+          default-first-option
+          clearable
+          :loading="customerLoading"
+          :filter-method="(val: string) => { customerKeyword = val; }"
+          placeholder="选择系统内客户或输入 11 位手机号"
+          style="width: 100%"
+          @visible-change="(open: boolean) => { if (!open) customerKeyword = ''; }"
+        >
+          <el-option
+            v-for="c in filteredCustomerOptions"
+            :key="c.id"
+            :label="`${c.nickname || '未命名'} · ${c.phone}`"
+            :value="c.phone"
+          >
+            <div class="customer-opt">
+              <span class="customer-opt-name">{{ c.nickname || '未命名客户' }}</span>
+              <span class="customer-opt-phone">{{ c.phone }}</span>
+            </div>
+          </el-option>
+        </el-select>
       </el-form-item>
 
       <div class="items-head">
@@ -663,8 +745,32 @@ onMounted(() => {
   <!-- 派送弹窗 -->
   <el-dialog v-model="dispatchDialog" title="发起司机派送" width="440px" align-center>
     <el-form label-position="top" :model="dispatchForm">
-      <el-form-item label="收货地址" required>
-        <el-input v-model="dispatchForm.delivery_address" placeholder="请输入完整配送地址" />
+      <el-form-item label="收货地址（可选择客户已存地址，或直接输入新地址）" required>
+        <el-select
+          v-model="dispatchForm.delivery_address"
+          filterable
+          allow-create
+          default-first-option
+          clearable
+          :loading="dispatchAddrLoading"
+          placeholder="选择客户收货地址或手动输入"
+          style="width: 100%"
+        >
+          <el-option
+            v-for="addr in dispatchAddresses"
+            :key="addr.value"
+            :label="addr.label"
+            :value="addr.value"
+          >
+            <div class="addr-opt">
+              <span class="addr-opt-text">{{ addr.label }}</span>
+              <span class="addr-opt-meta">
+                {{ addr.receiver }}
+                <el-tag v-if="addr.isDefault" size="small" type="primary" effect="plain">默认</el-tag>
+              </span>
+            </div>
+          </el-option>
+        </el-select>
       </el-form-item>
       <div class="pair-grid">
         <el-form-item label="配送费（元）">
@@ -705,6 +811,49 @@ onMounted(() => {
 
 .more-btn {
   color: var(--text-muted);
+}
+
+.customer-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.customer-opt-name {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.customer-opt-phone {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.addr-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.addr-opt-text {
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.addr-opt-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+  flex-shrink: 0;
 }
 
 .mono {

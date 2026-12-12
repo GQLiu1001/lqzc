@@ -16,6 +16,23 @@ export default defineConfig(({ mode }) => {
       },
     },
     base: isProduction ? '/admin/' : '/',
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules/echarts') || id.includes('node_modules/zrender')) {
+              return 'vendor-echarts';
+            }
+            if (id.includes('node_modules/element-plus') || id.includes('node_modules/@element-plus')) {
+              return 'vendor-element';
+            }
+            if (id.includes('node_modules/vue') || id.includes('node_modules/pinia') || id.includes('node_modules/axios')) {
+              return 'vendor-core';
+            }
+          }
+        }
+      }
+    },
     define: {
       // 定义环境变量 - 本地测试环境使用代理避免跨域
       'import.meta.env.VITE_API_BASE_URL': JSON.stringify('/api'),

@@ -53,6 +53,14 @@ public interface InventoryLogService extends IService<InventoryLog> {
     void postOutboundLog(List<OrderNewReq.OrderNewItem> items);
 
     /**
+     * 批量记录出库日志（关联订单号）
+     *
+     * @param items   出库商品列表
+     * @param orderNo 关联订单号
+     */
+    void postOutboundLog(List<OrderNewReq.OrderNewItem> items, String orderNo);
+
+    /**
      * 日志冲正
      * <p>
      * 撤销之前的库存操作。

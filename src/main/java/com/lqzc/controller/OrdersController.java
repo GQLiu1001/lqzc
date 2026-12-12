@@ -61,12 +61,12 @@ public class OrdersController {
             customerUserService.ensureCustomerExists(request.getCustomerPhone());
         }
         
-        //生成出库日志
-        inventoryLogService.postOutboundLog(request.getItems());
         //扣除库存
         inventoryItemService.postOutboundItem(request.getItems());
-        //创建订单 总订单派送状态0 添加子订单详细
-        orderInfoService.newOrder(request);
+        //创建订单 总订单派送状态0 添加子订单详细，返回生成的订单号
+        String orderNo = orderInfoService.newOrder(request);
+        //生成关联订单号的出库日志（负数扣减）
+        inventoryLogService.postOutboundLog(request.getItems(), orderNo);
         return Result.success();
     }
     
