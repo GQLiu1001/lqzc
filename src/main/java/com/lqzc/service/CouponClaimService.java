@@ -68,15 +68,20 @@ public class CouponClaimService {
 
     public CouponReceiveMessage accept(Long customerId, Long templateId, String title,
                                        java.util.Date expireTime, int perUserLimit) {
-        // On a new Redis key (including after a cache rebuild), include already-issued and
-        // outstanding claims so a returning customer cannot exceed the per-user limit.
+        CouponReceiveMessage message = new CouponReceiveMessage(customerId, templateId, title, expireTime);
+        // 1. 只读 Redis 前置预检：挡掉绝大多数「已抢光/已超限」的必然失败请求，避免无效写库（写放大）。
+        //    预检只做过滤、不扣库存；下面的 DB-first + Lua 仍然是唯一权威，不破坏零超发与可恢复性。
+        precheck(templateId, customerId, perUserLimit, message.getMessageId());
+
+        // 2. On a new Redis key (including after a cache rebuild), include already-issued and
+        //    outstanding claims so a returning customer cannot exceed the per-user limit.
         long issued = customerCouponService.count(new LambdaQueryWrapper<CustomerCoupon>()
                 .eq(CustomerCoupon::getTemplateId, templateId)
                 .eq(CustomerCoupon::getCustomerId, customerId));
         long outstanding = claims.outstandingCount(templateId, customerId);
         redis.opsForValue().setIfAbsent(userKey(templateId, customerId), String.valueOf(issued + outstanding));
-        CouponReceiveMessage message = new CouponReceiveMessage(customerId, templateId, title, expireTime);
-        // The durable intent precedes the Redis mutation. INIT rows can be reconciled after a crash.
+
+        // 3. The durable intent precedes the Redis mutation. INIT rows can be reconciled after a crash.
         claims.create(message);
         Long reserved = redis.execute(RESERVE,
                 List.of(stockKey(templateId), userKey(templateId, customerId), markerKey(templateId, message.getMessageId())),
@@ -89,6 +94,34 @@ public class CouponClaimService {
         claims.markReserved(message.getMessageId());
         publish(message, 0);
         return message;
+    }
+
+    /**
+     * 便宜的前置只读过滤：拦截库存已归零或用户已达限领的请求，失败路径零 DB 读写。
+     * Redis 异常时放行交给 Lua 权威判定（fail-closed，不会误发券）。
+     */
+    private void precheck(Long templateId, Long customerId, int perUserLimit, String messageId) {
+        try {
+            String stock = redis.opsForValue().get(stockKey(templateId));
+            if (stock != null) {
+                long remaining = Long.parseLong(stock);
+                if (remaining <= 0) {
+                    throw new LianqingException("优惠券已被抢光");
+                }
+                // 同一个 messageId 已有预扣标记说明是重试/恢复，直接放行交给 Lua 处理
+                String marker = redis.opsForValue().get(markerKey(templateId, messageId));
+                if (marker == null) {
+                    String received = redis.opsForValue().get(userKey(templateId, customerId));
+                    if (received != null && Long.parseLong(received) >= perUserLimit) {
+                        throw new LianqingException("已达领取上限");
+                    }
+                }
+            }
+        } catch (LianqingException business) {
+            throw business;
+        } catch (RuntimeException redisDown) {
+            log.warn("抢券预检查询 Redis 失败，交给 Lua 判定: templateId={}", templateId);
+        }
     }
 
     private void publish(CouponReceiveMessage message, int previousAttempts) {

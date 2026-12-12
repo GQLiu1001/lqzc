@@ -37,6 +37,14 @@ public class CouponSentinelConfig {
 
     @PostConstruct
     public void initRules() {
+        if (!couponSentinelProps.isEnabled()) {
+            FlowRuleManager.loadRules(List.of());
+            ParamFlowRuleManager.loadRules(List.of());
+            DegradeRuleManager.loadRules(List.of());
+            log.info("Sentinel规则已关闭并清空: resource={}", COUPON_RECEIVE_RESOURCE);
+            return;
+        }
+
         // 抢券接口整体QPS限流
         FlowRule receiveFlowRule = new FlowRule(COUPON_RECEIVE_RESOURCE);
         receiveFlowRule.setGrade(RuleConstant.FLOW_GRADE_QPS);

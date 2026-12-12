@@ -1,24 +1,18 @@
 package com.lqzc.config;
 
-import com.lqzc.common.props.RedisProps;
 import org.junit.jupiter.api.Test;
 import org.redisson.api.RedissonClient;
-import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Lazy;
 
-import static org.junit.jupiter.api.Assertions.*;
+import java.lang.reflect.Method;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class RedissonLazyStartupTest {
     @Test
-    void creatingTheApplicationBeanDoesNotRequireRedisConnection() {
-        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
-            RedisProps props = new RedisProps();
-            props.setHost("127.0.0.1");
-            props.setPort(1);
-            context.registerBean(RedisProps.class, () -> props);
-            context.register(RedissonConfig.class);
-            context.refresh();
-            assertNotNull(context.getBean("redissonClient", RedissonClient.class));
-            assertFalse(context.getBeanFactory().containsSingleton("redisBackedRedissonClient"));
-        }
+    void redissonClientBeanDoesNotWrapDelegateInLazyJdkProxy() throws NoSuchMethodException {
+        Method factoryMethod = RedissonConfig.class.getMethod("redissonClient", RedissonClient.class);
+        assertFalse(factoryMethod.getParameters()[0].isAnnotationPresent(Lazy.class),
+                "RedissonClient 注入参数不能加 @Lazy，否则 JDK 代理会导致 Redisson 内部强转失败");
     }
 }

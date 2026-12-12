@@ -1,5 +1,6 @@
 package com.lqzc.service;
 
+import com.lqzc.common.exception.LianqingException;
 import com.lqzc.common.message.CouponReceiveMessage;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
@@ -12,6 +13,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -19,6 +21,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
@@ -139,5 +142,67 @@ class CouponClaimServiceTest {
                 "生产端发送尝试耗尽或末次发送结果未记录，请人工核对");
         verify(publisher, never()).publish(any(String.class), any(String.class),
                 any(CouponReceiveMessage.class), any(String.class), any(String.class));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void precheckRejectsZeroStockWithoutTouchingDatabase() {
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        ValueOperations<String, String> valueOps = mock(ValueOperations.class);
+        CouponClaimRepository claims = mock(CouponClaimRepository.class);
+        CustomerCouponService customerCouponService = mock(CustomerCouponService.class);
+        CouponClaimService service = new CouponClaimService(redis, claims,
+                customerCouponService, mock(CouponClaimCancellationService.class), mock(ReliableRabbitPublisher.class));
+        when(redis.opsForValue()).thenReturn(valueOps);
+        when(valueOps.get(CouponClaimService.stockKey(2L))).thenReturn("0");
+
+        LianqingException ex = assertThrows(LianqingException.class,
+                () -> service.accept(1L, 2L, "券", new Date(), 1));
+
+        assertEquals("优惠券已被抢光", ex.getMessage());
+        verifyNoInteractions(claims, customerCouponService);
+        verify(redis, never()).execute(any(RedisScript.class), anyList(), any(String.class), any(String.class));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void precheckRejectsUserLimitWithoutTouchingDatabase() {
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        ValueOperations<String, String> valueOps = mock(ValueOperations.class);
+        CouponClaimRepository claims = mock(CouponClaimRepository.class);
+        CustomerCouponService customerCouponService = mock(CustomerCouponService.class);
+        CouponClaimService service = new CouponClaimService(redis, claims,
+                customerCouponService, mock(CouponClaimCancellationService.class), mock(ReliableRabbitPublisher.class));
+        when(redis.opsForValue()).thenReturn(valueOps);
+        when(valueOps.get(CouponClaimService.stockKey(2L))).thenReturn("10");
+        when(valueOps.get(CouponClaimService.userKey(2L, 1L))).thenReturn("1");
+
+        LianqingException ex = assertThrows(LianqingException.class,
+                () -> service.accept(1L, 2L, "券", new Date(), 1));
+
+        assertEquals("已达领取上限", ex.getMessage());
+        verifyNoInteractions(claims, customerCouponService);
+        verify(redis, never()).execute(any(RedisScript.class), anyList(), any(String.class), any(String.class));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void precheckRedisFailureFallsThroughToLua() {
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        ValueOperations<String, String> valueOps = mock(ValueOperations.class);
+        CouponClaimRepository claims = mock(CouponClaimRepository.class);
+        ReliableRabbitPublisher publisher = mock(ReliableRabbitPublisher.class);
+        CouponClaimService service = new CouponClaimService(redis, claims,
+                mock(CustomerCouponService.class), mock(CouponClaimCancellationService.class), publisher);
+        when(redis.opsForValue()).thenReturn(valueOps);
+        when(valueOps.get(CouponClaimService.stockKey(2L))).thenThrow(new RuntimeException("redis timeout"));
+        when(redis.execute(any(RedisScript.class), anyList(), any(String.class), any(String.class))).thenReturn(1L);
+        when(claims.startPublishAttempt(any(String.class), anyInt(), anyInt(), anyInt())).thenReturn(true);
+
+        CouponReceiveMessage accepted = service.accept(1L, 2L, "券", new Date(), 1);
+
+        assertNotNull(accepted.getMessageId());
+        verify(claims).create(any(CouponReceiveMessage.class));
+        verify(claims).markReserved(accepted.getMessageId());
     }
 }

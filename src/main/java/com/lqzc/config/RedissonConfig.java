@@ -6,11 +6,10 @@ import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
 import org.redisson.codec.JsonJacksonCodec;
 import org.redisson.config.Config;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Primary;
-import org.springframework.beans.factory.annotation.Qualifier;
 
 @RequiredArgsConstructor
 @Configuration
@@ -19,7 +18,6 @@ public class RedissonConfig {
     private final RedisProps redisProps;
 
     @Bean(name = "redisBackedRedissonClient", destroyMethod = "shutdown")
-    @Lazy
     public RedissonClient redisBackedRedissonClient() {
         Config config = new Config();
         config.useSingleServer()
@@ -31,10 +29,14 @@ public class RedissonConfig {
         config.setCodec(new JsonJacksonCodec());
         return Redisson.create(config);
     }
+
+    /**
+     * 直接注入真实的 Redisson 实例（不能加 @Lazy JDK 代理，否则 Redisson 内部 (Redisson) 强转会触发 ClassCastException）。
+     */
     @Bean(destroyMethod = "")
     @Primary
     public RedissonClient redissonClient(
-            @Lazy @Qualifier("redisBackedRedissonClient") RedissonClient delegate) {
+            @Qualifier("redisBackedRedissonClient") RedissonClient delegate) {
         return delegate;
     }
 //    @Bean

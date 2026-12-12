@@ -12,6 +12,9 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "lqzc.coupon.sentinel")
 public class CouponSentinelProps {
 
+    /** 是否启用抢券 Sentinel 限流/熔断规则（压测排查容量上限时可临时关闭） */
+    private boolean enabled = true;
+
     /** 抢券接口整体QPS阈值 */
     private double receiveQps = 600D;
 
