@@ -56,18 +56,18 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="有效期" width="200">
+        <el-table-column label="有效期" min-width="190" show-overflow-tooltip>
           <template #default="{ row }">
-            <div>{{ formatDate(row.valid_from) }}</div>
-            <div>至 {{ formatDate(row.valid_to) }}</div>
+            <span>{{ formatDate(row.valid_from).slice(0, 10) }} ~ {{ formatDate(row.valid_to).slice(0, 10) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" fixed="right" width="180">
+        <el-table-column label="操作" fixed="right" width="146" align="right">
           <template #default="{ row }">
-            <el-button type="primary" size="small" @click="handleViewRecords(row.id)">
+            <el-button link type="primary" size="small" @click="handleViewRecords(row.id)">
               发放记录
             </el-button>
             <el-button
+              link
               :type="row.status === 1 ? 'danger' : 'success'"
               size="small"
               @click="handleToggleStatus(row)"

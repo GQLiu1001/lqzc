@@ -1,0 +1,316 @@
+:root {
+  /* 现代清爽浅色中后台色板（Slate + Indigo-Blue） */
+  --bg-canvas: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f5f9;
+  --bg-hover: #f8fafc;
+  --bg-sidebar: #ffffff;
+
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+
+  --border-color: #e2e8f0;
+  --border-subtle: #f1f5f9;
+
+  --brand-primary: #2563eb;
+  --brand-primary-hover: #1d4ed8;
+  --brand-primary-soft: #eff6ff;
+
+  --success: #10b981;
+  --success-soft: #ecfdf5;
+  --warning: #f59e0b;
+  --warning-soft: #fffbeb;
+  --danger: #ef4444;
+  --danger-soft: #fef2f2;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+
+  /* Element Plus 全局变量覆盖 */
+  --el-color-primary: #2563eb;
+  --el-color-primary-light-3: #60a5fa;
+  --el-color-primary-light-5: #93c5fd;
+  --el-color-primary-light-7: #bfdbfe;
+  --el-color-primary-light-8: #dbeafe;
+  --el-color-primary-light-9: #eff6ff;
+  --el-color-primary-dark-2: #1d4ed8;
+  --el-color-success: #10b981;
+  --el-color-warning: #f59e0b;
+  --el-color-danger: #ef4444;
+  --el-text-color-primary: #0f172a;
+  --el-text-color-regular: #334155;
+  --el-text-color-secondary: #64748b;
+  --el-border-color: #e2e8f0;
+  --el-border-color-light: #e2e8f0;
+  --el-border-color-lighter: #f1f5f9;
+  --el-fill-color-light: #f8fafc;
+  --el-fill-color-blank: #ffffff;
+  --el-border-radius-base: 8px;
+  --el-border-radius-small: 6px;
+  --el-font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--el-font-family);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 细滚动条 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* 全局 Element Plus 组件视觉提质（自动覆盖全站所有业务子页面） */
+.el-card {
+  border: 1px solid var(--border-color) !important;
+  border-radius: var(--radius-lg) !important;
+  box-shadow: var(--shadow-xs) !important;
+  background-color: var(--bg-surface);
+}
+
+.el-card.is-hover-shadow:hover,
+.el-card.is-always-shadow {
+  box-shadow: var(--shadow-sm) !important;
+}
+
+.el-card__header {
+  border-bottom: 1px solid var(--border-subtle) !important;
+  padding: 16px 20px !important;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.el-button {
+  font-weight: 500;
+  border-radius: var(--radius-sm) !important;
+}
+
+.el-input__wrapper,
+.el-select__wrapper,
+.el-textarea__inner {
+  border-radius: var(--radius-sm) !important;
+  box-shadow: 0 0 0 1px var(--border-color) inset !important;
+}
+
+.el-input__wrapper.is-focus,
+.el-select__wrapper.is-focused,
+.el-textarea__inner:focus {
+  box-shadow: 0 0 0 1px var(--brand-primary) inset, 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+}
+
+.el-table {
+  --el-table-header-bg-color: #f8fafc;
+  --el-table-header-text-color: #475569;
+  --el-table-border-color: #f1f5f9;
+  --el-table-row-hover-bg-color: #f8fafc;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+
+.el-table th.el-table__cell {
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: 0.01em;
+}
+
+.el-table td.el-table__cell {
+  font-size: 13.5px;
+  color: var(--text-primary);
+}
+
+.el-tag {
+  border-radius: 6px !important;
+  font-weight: 500;
+}
+
+.el-dialog {
+  border-radius: var(--radius-lg) !important;
+  box-shadow: var(--shadow-md) !important;
+  overflow: hidden;
+}
+
+.el-dialog__header {
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 18px 22px !important;
+  margin-right: 0 !important;
+}
+
+.el-dialog__title {
+  font-weight: 600;
+  font-size: 16px;
+  color: var(--text-primary);
+}
+
+.el-pagination {
+  margin-top: clamp(8px, 1.1vh, 12px) !important;
+}
+
+/* ==========================================================================
+   全站子页面统一紧凑一屏适配（自动覆盖 20+ 旧业务页面，消除盒子套盒子与多余留白）
+   ========================================================================== */
+.page-surface > div,
+.embedded-pane > div {
+  padding: 0 !important;
+  margin: 0 !important;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 让旧页面的列表卡片与表格自动纵向撑满剩余高度，分页条稳稳贴底 */
+.page-surface .table-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.page-surface .table-card > .el-card__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.page-surface .el-table {
+  width: 100% !important;
+}
+
+.page-surface .table-card .el-table {
+  flex: 1;
+  min-height: 0;
+}
+
+/* 隐藏旧页面粗糙的裸 <hr>，压缩 <h1> 标题占用高度 */
+.page-surface > div > hr,
+.page-surface > hr {
+  display: none !important;
+}
+
+.page-surface h1 {
+  font-size: clamp(16px, 1.85vh, 18px) !important;
+  font-weight: 700 !important;
+  color: var(--text-primary);
+  margin: 0 0 clamp(8px, 1.1vh, 12px) 0 !important;
+  padding: 0 !important;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.page-surface h2 {
+  font-size: clamp(14px, 1.6vh, 16px);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* 扁平化子页面内嵌卡片，避免盒子套盒子显得厚重杂乱 */
+.page-surface .el-card {
+  border-radius: 10px !important;
+  box-shadow: none !important;
+  border: 1px solid var(--border-color) !important;
+  margin-bottom: clamp(8px, 1.1vh, 12px) !important;
+}
+
+.page-surface .el-card:last-child {
+  margin-bottom: 0 !important;
+}
+
+.page-surface .el-card__header {
+  padding: clamp(8px, 1vh, 12px) clamp(12px, 1.3vw, 16px) !important;
+  font-size: 14px;
+}
+
+.page-surface .el-card__body {
+  padding: clamp(10px, 1.2vh, 14px) clamp(12px, 1.3vw, 16px) !important;
+}
+
+/* 紧凑化筛选表单栏与普通表单间距 */
+.page-surface .el-form--inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.page-surface .el-form--inline .el-form-item {
+  margin-right: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+.page-surface .el-form:not(.el-form--inline) .el-form-item {
+  margin-bottom: clamp(10px, 1.2vh, 14px);
+}
+
+.page-surface .search-bar,
+.page-surface .search-container,
+.page-surface .filter-bar,
+.page-surface .header-section,
+.page-surface .toolbar {
+  margin-bottom: clamp(8px, 1.1vh, 12px) !important;
+  padding: clamp(8px, 1vh, 12px) clamp(10px, 1.2vw, 14px) !important;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+}
+
+/* 紧凑化表格行高 + 限制表格最大高度在单屏内滚动，消除整页下拉滚动条 */
+.page-surface .el-table .el-table__cell {
+  padding: clamp(5px, 0.65vh, 8px) 0 !important;
+}
+
+.page-surface .el-table:not(.el-dialog .el-table) {
+  max-height: clamp(280px, calc(100vh - 270px), 680px);
+}
+
+.page-surface .el-table:not(.el-dialog .el-table) .el-table__body-wrapper {
+  max-height: clamp(236px, calc(100vh - 314px), 636px);
+  overflow-y: auto;
+}
+
+/* 紧凑化按钮组与分页 */
+.page-surface .el-button--small {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.page-surface .pagination-container,
+.page-surface .pagination {
+  margin-top: clamp(8px, 1vh, 12px) !important;
+  display: flex;
+  justify-content: flex-end;
+}

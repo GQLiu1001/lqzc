@@ -70,7 +70,9 @@
         </el-table-column>
         <el-table-column prop="order_id" label="关联订单" width="100" />
         <el-table-column prop="remark" label="备注" min-width="150" />
-        <el-table-column prop="create_time" label="创建时间" width="180" />
+        <el-table-column label="创建时间" width="150">
+          <template #default="{ row }">{{ formatDateTime(row.create_time) }}</template>
+        </el-table-column>
       </el-table>
 
       <!-- 分页 -->
@@ -145,6 +147,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue';
+import { formatDateTime } from '@/constants/enums';
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
 import instance from '@/utils/axios';
 

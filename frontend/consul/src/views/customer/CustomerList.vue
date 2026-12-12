@@ -50,37 +50,42 @@
 
     <!-- 客户列表 -->
     <el-card class="table-card">
-      <el-table :data="customerList" v-loading="loading" border>
-        <el-table-column prop="id" label="ID" width="80" />
-        <el-table-column label="头像" width="80">
+      <el-table :data="customerList" v-loading="loading" border style="width: 100%">
+        <el-table-column prop="id" label="ID" width="76" align="center" />
+        <el-table-column label="头像" width="76" align="center">
           <template #default="{ row }">
-            <el-avatar :src="row.avatar || '/default-avatar.png'" :size="40" />
+            <el-avatar :src="row.avatar || '/default-avatar.png'" :size="36" />
           </template>
         </el-table-column>
-        <el-table-column prop="nickname" label="昵称" width="120" />
-        <el-table-column prop="phone" label="手机号" width="130" />
-        <el-table-column label="会员等级" width="120">
+        <el-table-column prop="nickname" label="昵称" min-width="130" show-overflow-tooltip />
+        <el-table-column prop="phone" label="手机号" min-width="130" />
+        <el-table-column label="会员等级" min-width="110" align="center">
           <template #default="{ row }">
             <el-tag :type="getLevelTagType(row.level)">
               {{ getLevelName(row.level) }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="100">
+        <el-table-column label="状态" width="90" align="center">
           <template #default="{ row }">
             <el-tag :type="row.status === 1 ? 'success' : 'danger'">
               {{ row.status === 1 ? '正常' : '停用' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="register_channel" label="注册渠道" width="100" />
-        <el-table-column prop="create_time" label="注册时间" width="180" />
-        <el-table-column label="操作" fixed="right" width="200">
+        <el-table-column prop="register_channel" label="注册渠道" min-width="100" align="center" />
+        <el-table-column label="注册时间" width="120" align="center">
           <template #default="{ row }">
-            <el-button type="primary" size="small" @click="handleViewDetail(row.id)">
+            {{ formatDateOnly(row.create_time) }}
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" fixed="right" width="130" align="right">
+          <template #default="{ row }">
+            <el-button link type="primary" size="small" @click="handleViewDetail(row.id)">
               详情
             </el-button>
             <el-button
+              link
               :type="row.status === 1 ? 'danger' : 'success'"
               size="small"
               @click="handleToggleStatus(row)"
@@ -387,6 +392,12 @@ const handleStatusSubmit = async () => {
   } finally {
     submitting.value = false;
   }
+};
+
+// 仅格式化为 年-月-日
+const formatDateOnly = (val?: string | null) => {
+  if (!val) return '-';
+  return String(val).slice(0, 10);
 };
 
 onMounted(() => {

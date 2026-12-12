@@ -240,6 +240,26 @@ const sendMessage = async () => {
   }
 };
 
+const safeParseJson = async (response: Response, fallbackMsg: string): Promise<any> => {
+  const raw = await response.text();
+  if (!raw || !raw.trim()) {
+    throw new Error(
+      response.status >= 500 || response.status === 502 || response.status === 504
+        ? 'AI 服务（tao-ai）未启动或暂不可达，请先启动 Python AI 服务'
+        : `${fallbackMsg}（HTTP ${response.status}）`
+    );
+  }
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new Error(
+      response.ok
+        ? 'AI 服务返回了非 JSON 响应'
+        : `AI 服务异常（HTTP ${response.status}），请检查 tao-ai 服务日志`
+    );
+  }
+};
+
 const submitDecision = async (decision: 'approve' | 'reject') => {
   if (!pendingInterrupt.value?.tool || !pendingInterrupt.value?.id) {
     ElMessage.warning('当前没有待处理审批');
@@ -259,7 +279,7 @@ const submitDecision = async (decision: 'approve' | 'reject') => {
       }),
     });
 
-    const result = (await response.json()) as TaoChatResponse;
+    const result = (await safeParseJson(response, '审批提交失败')) as TaoChatResponse;
     if (!response.ok || result.code !== 200) {
       throw new Error(result.data?.errorMessage || result.message || `审批失败: ${response.status}`);
     }
@@ -284,14 +304,14 @@ const refreshSummary = async () => {
         Authorization: `Bearer ${userStore.getToken()}`,
       },
     });
-    const result = await response.json();
+    const result = await safeParseJson(response, '获取索引概况失败');
     if (!response.ok) {
       throw new Error(result.detail || `获取索引概况失败: ${response.status}`);
     }
     ragSummary.value = result as RagSummary;
   } catch (error) {
     console.error('获取 RAG 概况失败:', error);
-    ElMessage.error((error as Error).message || '获取 RAG 概况失败');
+    ElMessage.warning((error as Error).message || 'AI 服务暂不可达');
   } finally {
     isRefreshing.value = false;
   }
@@ -307,7 +327,7 @@ const reindexRag = async () => {
         forceRefresh: true,
       }),
     });
-    const result = await response.json();
+    const result = await safeParseJson(response, 'RAG 重建失败');
     if (!response.ok) {
       throw new Error(result.detail || `RAG 重建失败: ${response.status}`);
     }
@@ -461,13 +481,41 @@ onMounted(() => {
 
 <style scoped>
 .ai-workbench {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: clamp(8px, 1.2vh, 14px);
+  overflow: hidden;
+}
+
+.ai-workbench :deep(.el-row) {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
+.ai-workbench :deep(.el-col) {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .chat-card {
-  min-height: 720px;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.chat-card :deep(.el-card__body) {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .card-header,
@@ -477,7 +525,7 @@ onMounted(() => {
 .summary-grid,
 .side-stack {
   display: flex;
-  gap: 12px;
+  gap: 10px;
 }
 
 .card-header {
@@ -493,9 +541,9 @@ onMounted(() => {
 
 .title,
 .side-title {
-  font-size: 18px;
+  font-size: clamp(15px, 1.7vh, 17px);
   font-weight: 600;
-  color: #1f2937;
+  color: #0f172a;
 }
 
 .subtitle,
@@ -503,17 +551,18 @@ onMounted(() => {
 .message-time,
 .milvus-message,
 .empty-text {
-  color: #6b7280;
-  font-size: 13px;
+  color: #64748b;
+  font-size: 12.5px;
 }
 
 .chat-messages {
-  height: 500px;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: 8px 4px 16px;
+  padding: 6px 4px 12px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 .message-row {
@@ -635,6 +684,8 @@ onMounted(() => {
 
 .side-stack {
   flex-direction: column;
+  height: 100%;
+  overflow-y: auto;
 }
 
 @media (max-width: 1024px) {

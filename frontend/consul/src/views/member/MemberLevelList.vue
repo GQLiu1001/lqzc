@@ -20,7 +20,9 @@
           </template>
         </el-table-column>
         <el-table-column prop="benefits" label="权益描述" min-width="200" />
-        <el-table-column prop="create_time" label="创建时间" width="180" />
+        <el-table-column label="创建时间" width="150">
+          <template #default="{ row }">{{ formatDateTime(row.create_time) }}</template>
+        </el-table-column>
         <el-table-column label="操作" fixed="right" width="100">
           <template #default="{ row }">
             <el-button type="primary" size="small" @click="handleEdit(row)">
@@ -89,6 +91,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue';
+import { formatDateTime } from '@/constants/enums';
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
 import instance from '@/utils/axios';
 

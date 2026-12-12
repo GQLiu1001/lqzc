@@ -1,378 +1,573 @@
 <script setup lang="ts">
-import { ref, onMounted, nextTick, watch, onBeforeUnmount } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import * as echarts from 'echarts';
-import { ElMessage } from 'element-plus';
+import { useRouter } from 'vue-router';
+import { Box, Document, Search, Service, Upload } from '@element-plus/icons-vue';
 import { fetchSalesTrend, fetchTopProducts } from '@/api/sales';
-import { useRoute } from 'vue-router';
+import { useUserStore } from '@/stores/user';
 
-// 获取当前路由
-const route = useRoute();
+const router = useRouter();
+const userStore = useUserStore();
 
-// 数据定义
-const salesData = ref<{ dates: string[]; salesValues: number[]; amounts: number[] }>({ dates: [], salesValues: [], amounts: [] });
-const topProducts = ref<{ model: string; amount: number; }[]>([]);
+const salesData = ref<{ dates: string[]; salesValues: number[]; amounts: number[] }>({
+  dates: [],
+  salesValues: [],
+  amounts: []
+});
+const topProducts = ref<{ model: string; amount: number }[]>([]);
+const loading = ref(false);
 
-// 引用图表和表格容器DOM元素
 const salesChartRef = ref<HTMLElement | null>(null);
-const productCardRef = ref<HTMLElement | null>(null);
-const tableContainerRef = ref<HTMLElement | null>(null);
 let salesChart: echarts.ECharts | null = null;
+let resizeObserver: ResizeObserver | null = null;
 
-// 计算表格高度
-const tableHeight = ref(300);
+const greetingName = computed(() => userStore.getUserInfo()?.username || '管理员');
 
-// 获取销售趋势数据
-const fetchSalesData = async () => {
-  try {
-    const currentDate = new Date();
-    const year = currentDate.getFullYear();
-    const month = currentDate.getMonth() + 1;
-    const length = 12;
+const totalSales12m = computed(() =>
+  salesData.value.salesValues.reduce((sum, v) => sum + Number(v || 0), 0)
+);
 
-    const response = await fetchSalesTrend(year, month, length);
-    if (response.data.code === 200) {
-      const apiData = response.data.data;
-      
-      // 生成对应的日期数组（根据后端YearMonthUtil的逻辑）
-      const dates = generateDateLabels(year, month, length);
-      
-      // 提取后端返回的数据，注意字段名匹配，并处理null值
-      const salesValues = apiData.map((item: any) => item ? (item.total_amount || 0) : 0); // 销量
-      const amounts = apiData.map((item: any) => item ? (item.total_price || 0) : 0); // 销售金额
+const totalRevenue12m = computed(() =>
+  salesData.value.amounts.reduce((sum, v) => sum + Number(v || 0), 0)
+);
 
-      // 反转数组顺序，使图表从左到右按时间顺序显示（早期在左，最新在右）
-      salesData.value = {
-        dates: dates.reverse(),
-        salesValues: salesValues.reverse(), 
-        amounts: amounts.reverse()
-      };
-      
-    } else {
-      salesData.value = {
-        dates: [],
-        salesValues: [],
-        amounts: []
-      };
-    }
-  } catch (error) {
-    console.error('获取销售趋势数据失败：', error);
-    salesData.value = {
-      dates: [],
-      salesValues: [],
-      amounts: []
-    };
-  }
-};
+const currentMonthSales = computed(() => {
+  const arr = salesData.value.salesValues;
+  return arr.length > 0 ? Number(arr[arr.length - 1] || 0) : 0;
+});
 
-// 生成日期标签（模拟后端YearMonthUtil的逻辑）
+const topOneProduct = computed(() => topProducts.value[0] || null);
+
+const maxTopAmount = computed(() => {
+  if (topProducts.value.length === 0) return 1;
+  return Math.max(...topProducts.value.map((p) => Number(p.amount || 0)), 1);
+});
+
+const formatCurrency = (val: number) =>
+  `¥${Number(val || 0).toLocaleString('zh-CN', { maximumFractionDigits: 0 })}`;
+
 const generateDateLabels = (year: number, month: number, length: number): string[] => {
   const dates: string[] = [];
-  let currentYear = year;
-  let currentMonth = month;
-  
+  let y = year;
+  let m = month;
   for (let i = 0; i < length; i++) {
-    const monthStr = currentMonth < 10 ? `0${currentMonth}` : `${currentMonth}`;
-    dates.push(`${currentYear}-${monthStr}`); // 按顺序添加，第一个是本月
-    
-    currentMonth--;
-    if (currentMonth <= 0) {
-      currentMonth = 12;
-      currentYear--;
+    dates.push(`${y}-${m < 10 ? `0${m}` : m}`);
+    m--;
+    if (m <= 0) {
+      m = 12;
+      y--;
     }
   }
-  
   return dates;
 };
 
-// 获取最火爆卖品数据
+const fetchSalesData = async () => {
+  try {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth() + 1;
+    const length = 12;
+
+    const response = await fetchSalesTrend(year, month, length);
+    if (response.data.code === 200 && Array.isArray(response.data.data)) {
+      const apiData = response.data.data;
+      const dates = generateDateLabels(year, month, length);
+      const salesValues = apiData.map((item: any) => (item ? Number(item.total_amount || 0) : 0));
+      const amounts = apiData.map((item: any) => (item ? Number(item.total_price || 0) : 0));
+
+      salesData.value = {
+        dates: dates.reverse(),
+        salesValues: salesValues.reverse(),
+        amounts: amounts.reverse()
+      };
+    } else {
+      salesData.value = { dates: [], salesValues: [], amounts: [] };
+    }
+  } catch (error) {
+    console.error('获取销售趋势数据失败:', error);
+    salesData.value = { dates: [], salesValues: [], amounts: [] };
+  }
+};
+
 const fetchTopProductsData = async () => {
   try {
     const response = await fetchTopProducts();
-    if (response.data.code === 200) {
+    if (response.data.code === 200 && Array.isArray(response.data.data)) {
       topProducts.value = response.data.data;
     } else {
       topProducts.value = [];
     }
   } catch (error) {
-    console.error('获取最火爆卖品数据失败：', error);
+    console.error('获取热销商品数据失败:', error);
     topProducts.value = [];
   }
 };
 
-// 初始化销售趋势图表
-const initSalesChart = () => {
+const renderSalesChart = () => {
   if (!salesChartRef.value) return;
-
-  if (salesChart) {
-    salesChart.dispose();
+  if (!salesChart) {
+    salesChart = echarts.init(salesChartRef.value);
   }
 
-  salesChart = echarts.init(salesChartRef.value);
-  const option = {
-    title: { text: '销售趋势', left: 'center' },
-    tooltip: { trigger: 'axis' },
-    legend: { data: ['销量', '销售金额'], top: '5%' },
-    grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+  salesChart.setOption({
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: '#0f172a',
+      borderWidth: 0,
+      textStyle: { color: '#f8fafc', fontSize: 12 },
+      axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(37, 99, 235, 0.06)' } }
+    },
+    legend: {
+      data: ['销量（件）', '销售额（元）'],
+      right: 12,
+      top: 0,
+      textStyle: { color: '#64748b', fontSize: 12 }
+    },
+    grid: { left: 16, right: 16, top: 42, bottom: 12, containLabel: true },
     xAxis: {
       type: 'category',
       data: salesData.value.dates,
-      axisLabel: {
-        interval: 0,
-        rotate: salesData.value.dates.length > 5 ? 30 : 0
-      }
+      axisLine: { lineStyle: { color: '#e2e8f0' } },
+      axisTick: { show: false },
+      axisLabel: { color: '#64748b', fontSize: 12 }
     },
     yAxis: [
-      { type: 'value', name: '销量', position: 'left' },
-      { type: 'value', name: '销售金额（元）', position: 'right', axisLabel: { formatter: '{value}' } }
+      {
+        type: 'value',
+        name: '销量',
+        nameTextStyle: { color: '#94a3b8', fontSize: 11 },
+        splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
+        axisLabel: { color: '#64748b', fontSize: 12 }
+      },
+      {
+        type: 'value',
+        name: '金额（元）',
+        nameTextStyle: { color: '#94a3b8', fontSize: 11 },
+        splitLine: { show: false },
+        axisLabel: { color: '#64748b', fontSize: 12 }
+      }
     ],
     series: [
       {
-        name: '销量',
-        type: 'line',
+        name: '销量（件）',
+        type: 'bar',
+        barMaxWidth: 24,
         data: salesData.value.salesValues,
-        smooth: true,
         yAxisIndex: 0,
-        lineStyle: { color: '#409EFF' },
-        itemStyle: { color: '#409EFF' }
+        itemStyle: {
+          borderRadius: [6, 6, 0, 0],
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: '#3b82f6' },
+            { offset: 1, color: '#93c5fd' }
+          ])
+        }
       },
       {
-        name: '销售金额',
+        name: '销售额（元）',
         type: 'line',
-        data: salesData.value.amounts,
         smooth: true,
+        symbol: 'circle',
+        symbolSize: 7,
+        data: salesData.value.amounts,
         yAxisIndex: 1,
-        lineStyle: { color: '#67C23A' },
-        itemStyle: { color: '#67C23A' }
+        lineStyle: { width: 2.5, color: '#10b981' },
+        itemStyle: { color: '#10b981', borderWidth: 2, borderColor: '#ffffff' },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(16, 185, 129, 0.22)' },
+            { offset: 1, color: 'rgba(16, 185, 129, 0.01)' }
+          ])
+        }
       }
     ]
-  };
-  salesChart.setOption(option);
+  });
 };
 
-// 更新表格高度
-const updateTableHeight = () => {
-  if (!productCardRef.value || !tableContainerRef.value) return;
-
-  const cardPadding = 20;
-  const titleHeight = 40;
-
-  const cardHeight = productCardRef.value.clientHeight;
-  const availableHeight = cardHeight - titleHeight - cardPadding;
-
-  tableHeight.value = Math.max(availableHeight, 200);
-  tableContainerRef.value.style.height = `${tableHeight.value}px`;
-};
-
-// 处理窗口大小变化和缩放
-const handleResize = () => {
-  setTimeout(() => {
-    if (salesChart) {
-      salesChart.resize();
-    }
-    updateTableHeight();
-  }, 200);
-};
-
-// 监听路由变化
-watch(
-    () => route.path,
-    (newPath) => {
-      if (newPath.includes(route.name as string)) {
-        nextTick(() => {
-          handleResize();
-        });
-      }
-    }
-);
-
-// 监听销售数据变化，重新渲染图表
-watch(
-  () => salesData.value,
-  (newData) => {
-    if (newData.dates.length > 0) {
-      nextTick(() => {
-        initSalesChart();
-      });
-    }
-  },
-  { deep: true }
-);
-
-// 加载所有数据
 const loadAllData = async () => {
-  await fetchSalesData();
-  await fetchTopProductsData();
-
-  await nextTick();
-  initSalesChart();
-  updateTableHeight();
+  loading.value = true;
+  try {
+    await Promise.all([fetchSalesData(), fetchTopProductsData()]);
+    await nextTick();
+    renderSalesChart();
+  } finally {
+    loading.value = false;
+  }
 };
 
 onMounted(async () => {
   await loadAllData();
-
-  window.addEventListener('resize', handleResize);
-
-  const observer = new MutationObserver(handleResize);
-  observer.observe(document.body, {
-    attributes: true,
-    childList: true,
-    subtree: true
-  });
-
-  (window as any).__resizeObserver = observer;
+  if (salesChartRef.value && typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(() => {
+      salesChart?.resize();
+    });
+    resizeObserver.observe(salesChartRef.value);
+  }
 });
 
 onBeforeUnmount(() => {
-  window.removeEventListener('resize', handleResize);
-  if ((window as any).__resizeObserver) {
-    (window as any).__resizeObserver.disconnect();
-    (window as any).__resizeObserver = null;
-  }
-
-  if (salesChart) {
-    salesChart.dispose();
-    salesChart = null;
-  }
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+  salesChart?.dispose();
+  salesChart = null;
 });
 </script>
 
-
 <template>
-  <div class="welcome-container">
-    <h1>欢迎来到万邦陶瓷库存管理系统</h1>
-    <hr />
+  <div class="overview">
+    <!-- 顶部欢迎与快捷操作 -->
+    <div class="overview-header">
+      <div>
+        <h1 class="overview-title">你好，{{ greetingName }}</h1>
+        <p class="overview-sub">陶选商城与多仓履约运营数据概览</p>
+      </div>
+      <div class="quick-actions">
+        <el-button @click="router.push('/dashboard/inventory/query')">
+          <el-icon><Search /></el-icon>
+          <span>库存台账</span>
+        </el-button>
+        <el-button @click="router.push('/dashboard/inventory/ledger')">
+          <el-icon><Upload /></el-icon>
+          <span>库存流水</span>
+        </el-button>
+        <el-button @click="router.push('/dashboard/order/list')">
+          <el-icon><Document /></el-icon>
+          <span>订单中心</span>
+        </el-button>
+        <el-button type="primary" @click="router.push('/dashboard/ai/workbench')">
+          <el-icon><Service /></el-icon>
+          <span>AI 工作台</span>
+        </el-button>
+      </div>
+    </div>
 
+    <!-- KPI 统计卡 -->
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">近 12 月累计销量</div>
+        <div class="kpi-value">{{ totalSales12m.toLocaleString('zh-CN') }}</div>
+        <div class="kpi-foot">单位：件 / 片</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">近 12 月累计销售额</div>
+        <div class="kpi-value accent">{{ formatCurrency(totalRevenue12m) }}</div>
+        <div class="kpi-foot">含商城与门店订单</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">本月实时销量</div>
+        <div class="kpi-value">{{ currentMonthSales.toLocaleString('zh-CN') }}</div>
+        <div class="kpi-foot">最新统计月份</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">热销 TOP 1 型号</div>
+        <div class="kpi-value model">{{ topOneProduct ? topOneProduct.model : '--' }}</div>
+        <div class="kpi-foot">
+          {{ topOneProduct ? `累计售出 ${topOneProduct.amount} 件` : '暂无榜单数据' }}
+        </div>
+      </div>
+    </div>
 
-
-    <!-- 图表部分 -->
-    <el-row :gutter="20" class="charts-section">
-      <!-- 销售趋势图 -->
-      <el-col :span="18">
-        <el-card shadow="hover" class="rounded-card chart-card">
-          <section ref="salesChartRef" class="sales-chart"></section>
-        </el-card>
-      </el-col>
-
-      <!-- 最火爆卖品表格 -->
-      <el-col :span="6">
-        <el-card shadow="hover" ref="productCardRef" class="rounded-card product-card">
-          <div class="card-header">
-            <h3>最火爆卖品</h3>
+    <!-- 主体图表 + 热销榜 -->
+    <div class="main-grid">
+      <section class="panel chart-panel">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">近 12 个月销售趋势</h2>
+            <p class="panel-desc">月度销量与销售金额联动对比</p>
           </div>
-          <div ref="tableContainerRef" class="table-container">
-            <el-table
-                :data="topProducts"
-                border
-                style="width: 100%"
-                size="small"
-                :height="tableHeight"
-                :header-cell-style="{
-                background: '#f5f7fa',
-                color: '#606266',
-                fontWeight: 'bold'
-              }">
-              <el-table-column
-                  prop="model"
-                  label="产品型号"
-                  min-width="70"
-                  show-overflow-tooltip />
-              <el-table-column
-                  prop="amount"
-                  label="销量"
-                  min-width="50"
-                  width="70"
-                  align="center" />
-            </el-table>
+          <el-button text size="small" :loading="loading" @click="loadAllData">刷新数据</el-button>
+        </div>
+        <div ref="salesChartRef" class="chart-box"></div>
+      </section>
+
+      <section class="panel rank-panel">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">热销商品 TOP 5</h2>
+            <p class="panel-desc">按累计销量实时排序</p>
           </div>
-        </el-card>
-      </el-col>
-    </el-row>
+          <el-icon class="panel-icon"><Box /></el-icon>
+        </div>
+
+        <div v-if="topProducts.length === 0" class="empty-rank">暂无热销商品数据</div>
+
+        <div v-else class="rank-list">
+          <div v-for="(item, idx) in topProducts" :key="item.model" class="rank-item">
+            <div class="rank-top">
+              <div class="rank-left">
+                <span class="rank-badge" :class="`top-${idx + 1}`">{{ idx + 1 }}</span>
+                <span class="rank-model">{{ item.model }}</span>
+              </div>
+              <span class="rank-amount">{{ item.amount }} 件</span>
+            </div>
+            <div class="rank-bar-track">
+              <div
+                class="rank-bar-fill"
+                :style="{ width: `${Math.max(8, Math.round((item.amount / maxTopAmount) * 100))}%` }"
+              ></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
   </div>
 </template>
 
-
 <style scoped>
-/* 样式保持不变 */
-.welcome-container {
-  padding: 20px;
-  height: 100%;
-  overflow-y: auto;
-  box-sizing: border-box;
-}
-
-.charts-section {
-  display: flex;
-  height: calc(100% - 80px);
-  min-height: 500px;
-}
-
-.el-row {
-  width: 100%;
-}
-
-.chart-card,
-.product-card {
+.overview {
+  flex: 1;
+  min-height: 0;
   height: 100%;
   display: flex;
   flex-direction: column;
-  box-sizing: border-box;
-}
-
-.card-header {
-  flex: 0 0 auto;
-  padding-bottom: 10px;
-}
-
-.table-container {
-  flex: 1;
+  gap: clamp(10px, 1.5vh, 16px);
   overflow: hidden;
-  position: relative;
-  min-height: 200px;
 }
 
-.sales-chart {
+.overview-header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: clamp(8px, 1.2vh, 12px);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.overview-title {
+  margin: 0;
+  font-size: clamp(18px, 2vh, 21px);
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+}
+
+.overview-sub {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.quick-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.kpi-grid {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: clamp(10px, 1.2vw, 14px);
+}
+
+.kpi-card {
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: clamp(10px, 1.3vh, 14px) clamp(12px, 1.3vw, 16px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kpi-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.kpi-value {
+  font-size: clamp(20px, 2.5vh, 24px);
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.kpi-value.accent {
+  color: var(--brand-primary);
+}
+
+.kpi-value.model {
+  font-size: clamp(16px, 2vh, 19px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kpi-foot {
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+
+.main-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1.9fr 1fr;
+  gap: clamp(10px, 1.3vw, 16px);
+}
+
+.panel {
+  min-height: 0;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: clamp(12px, 1.5vh, 16px) clamp(14px, 1.5vw, 18px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.panel-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: clamp(8px, 1.2vh, 12px);
+}
+
+.panel-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.panel-desc {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.panel-icon {
+  font-size: 17px;
+  color: #94a3b8;
+}
+
+.chart-box {
+  flex: 1;
+  min-height: clamp(200px, 32vh, 360px);
   width: 100%;
-  height: 100%;
-  min-height: 400px;
+}
+
+.empty-rank {
   flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  font-size: 13px;
 }
 
-h1 {
-  text-align: center;
-  color: #409EFF;
-  margin-top: 0;
-  margin-bottom: 15px;
+.rank-list {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: clamp(8px, 1.2vh, 14px);
 }
 
-h3 {
-  text-align: center;
-  margin: 0 0 10px 0;
+.rank-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
 }
 
+.rank-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
 
+.rank-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
 
-/* 添加圆角样式 */
-.rounded-card {
-  border-radius: 15px;
+.rank-badge {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rank-badge.top-1 {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.rank-badge.top-2 {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.rank-badge.top-3 {
+  background: #ffedd5;
+  color: #c2410c;
+}
+
+.rank-model {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rank-amount {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.rank-bar-track {
+  height: 6px;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--bg-subtle);
   overflow: hidden;
 }
 
-/* 确保在小屏幕上表格不会太小 */
-@media screen and (max-width: 1400px) {
-  .charts-section {
-    min-height: 450px;
-  }
+.rank-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3b82f6 0%, #6366f1 100%);
+  transition: width 0.35s ease;
 }
 
-/* 适应不同缩放级别 */
-@media screen and (min-resolution: 120dpi) {
-  .table-container {
+@media (max-width: 1100px) {
+  .overview {
     overflow: auto;
   }
+  .kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .main-grid {
+    grid-template-columns: 1fr;
+  }
+}
 
-  .product-card {
-    overflow: visible;
+@media (max-width: 640px) {
+  .kpi-grid {
+    grid-template-columns: 1fr;
   }
 }
 </style>

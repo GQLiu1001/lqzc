@@ -1,14 +1,35 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import router from '@/router';
-import { ChromeFilled, Location, DocumentCopy, Box, Search, Upload, Monitor, Switch, Document, FolderChecked, Van, Service, Setting, User, Lock, Menu } from '@element-plus/icons-vue';
-import { ElMessage, ElMessageBox } from "element-plus";
-import { useUserStore } from "@/stores/user";
-import instance from '@/utils/axios';
+import {
+  Box,
+  Cpu,
+  DataAnalysis,
+  Document,
+  DocumentCopy,
+  Expand,
+  Fold,
+  Goods,
+  House,
+  Lock,
+  Monitor,
+  OfficeBuilding,
+  Search,
+  Service,
+  Setting,
+  SwitchButton,
+  Tickets,
+  Upload,
+  User,
+  Van,
+  Warning
+} from '@element-plus/icons-vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { useUserStore } from '@/stores/user';
 import { logoutService } from '@/api/auth';
-// 后端现在有登出接口了
 
-// 获取当前用户信息
+const route = useRoute();
 const userStore = useUserStore();
 const currentUser = userStore.getUserInfo();
 
@@ -17,392 +38,545 @@ if (!currentUser) {
   router.push('/login');
 }
 
-// 控制侧边栏是否折叠
 const isCollapse = ref(false);
+const currentTime = ref('');
+let timer: ReturnType<typeof setInterval> | null = null;
 
-// 处理菜单点击事件
-const handleMenuSelect = (index: string) => {
-  router.push(index);
+const updateClock = () => {
+  const now = new Date();
+  currentTime.value = now.toLocaleTimeString('zh-CN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
+  });
 };
 
-// 添加时间相关逻辑
-const currentTime = ref(new Date().toLocaleTimeString());
-let timer: number | null = null;
+// 路由 -> 面包屑映射
+const routeMetaMap: Record<string, { group: string; title: string }> = {
+  '/dashboard/welcome': { group: '概览', title: '数据看板' },
+  '/dashboard/ai/workbench': { group: '概览', title: 'AI 工作台' },
+  '/dashboard/inventory/query': { group: '仓储与履约', title: '库存台账' },
+  '/dashboard/inventory/ledger': { group: '仓储与履约', title: '库存流水' },
+  '/dashboard/order/list': { group: '仓储与履约', title: '订单中心' },
+  '/dashboard/fulfillment': { group: '仓储与履约', title: '选品与派送' },
+  '/dashboard/customer/list': { group: '客户与运营', title: '客户管理' },
+  '/dashboard/marketing': { group: '客户与运营', title: '营销中心' },
+  '/dashboard/system': { group: '系统', title: '系统管理' }
+};
 
-// 退出登录方法 - 清理服务器端token，然后清理本地数据
+const breadcrumb = computed(() => {
+  const exact = routeMetaMap[route.path];
+  if (exact) return exact;
+  if (route.path.startsWith('/dashboard/customer/detail')) {
+    return { group: '客户与营销', title: '客户详情' };
+  }
+  if (route.path.startsWith('/dashboard/order/aftersales')) {
+    return { group: '订单与履约', title: '订单售后' };
+  }
+  return { group: '控制台', title: '工作区' };
+});
+
+const userInitial = computed(() => {
+  const name = userStore.getUserInfo()?.username || 'A';
+  return name.slice(0, 1).toUpperCase();
+});
+
+const openFlexPoolConsole = () => {
+  const backendOrigin =
+    import.meta.env.VITE_BACKEND_ORIGIN ||
+    `${window.location.protocol}//${window.location.hostname}:8001`;
+  window.open(`${backendOrigin}/flexpool/index.html`, '_blank', 'noopener,noreferrer');
+};
+
 const handleLogout = () => {
-  ElMessageBox.confirm('确定要退出登录吗?', '提示', {
-    confirmButtonText: '确定',
+  ElMessageBox.confirm('确定要退出当前账号吗？', '退出登录', {
+    confirmButtonText: '确定退出',
     cancelButtonText: '取消',
     type: 'warning'
   })
-      .then(async () => {
-        try {
-          // 先调用后端登出API清理服务器端token
-                  await logoutService();
-        } catch (error) {
-          console.warn('⚠️ 清理服务器端token失败:', error);
-          // 即使后端登出失败，也继续清理前端数据
-        }
-        
-        // 清理用户信息和本地存储
-        userStore.clearUserInfo();
-        localStorage.clear();
-        sessionStorage.clear();
-        ElMessage.success('退出登录成功');
-        router.push('/login');
-      })
-      .catch(() => {
-        ElMessage.info('已取消退出');
-      });
+    .then(async () => {
+      try {
+        await logoutService();
+      } catch (error) {
+        console.warn('清理服务器端 token 失败:', error);
+      }
+      userStore.clearUserInfo();
+      localStorage.clear();
+      sessionStorage.clear();
+      ElMessage.success('已安全退出登录');
+      router.push('/login');
+    })
+    .catch(() => {
+      // 用户取消
+    });
 };
 
 onMounted(() => {
-  timer = setInterval(() => {
-    currentTime.value = new Date().toLocaleTimeString();
-  }, 1000);
+  updateClock();
+  timer = setInterval(updateClock, 1000);
 });
 
 onUnmounted(() => {
   if (timer) {
     clearInterval(timer);
+    timer = null;
   }
 });
 </script>
 
 <template>
-  <div class="common-layout">
-    <el-container class="layout-container">
-      <!-- 侧边栏 -->
-      <el-aside :width="isCollapse ? '64px' : '200px'" class="aside">
-        <div class="logo" :class="{ 'logo-collapsed': isCollapse }" @click="router.push('/dashboard/welcome')">
-          <el-icon class="logo-icon"><ChromeFilled /></el-icon>
-          <span v-show="!isCollapse">陶选</span>
+  <div class="app-shell">
+    <!-- 左侧固定高度侧边栏：独立滚动，展开二级菜单不会撑高整个页面 -->
+    <aside class="sidebar" :class="{ collapsed: isCollapse }">
+      <div class="brand" @click="router.push('/dashboard/welcome')">
+        <img src="/favicon.ico" alt="陶选" class="brand-logo" />
+        <div v-show="!isCollapse" class="brand-text">
+          <div class="brand-name">陶选控制台</div>
+          <div class="brand-sub">TAOXUAN ADMIN</div>
         </div>
+      </div>
+
+      <div class="sidebar-scroll">
         <el-menu
-            router
-            :default-active="$route.path"
-            :collapse="isCollapse"
-            background-color="#545c64"
-            text-color="#fff"
-            active-text-color="#ffd04b"
+          router
+          :default-active="route.path"
+          :collapse="isCollapse"
+          :collapse-transition="false"
+          class="side-menu"
         >
-          <!-- 仓库管理 -->
-          <el-sub-menu index="1">
-            <template #title>
-              <el-icon><Location /></el-icon>
-              <span>仓库管理</span>
-            </template>
-            <el-menu-item index="/dashboard/warehouse/list">
-              <el-icon><DocumentCopy /></el-icon>
-              <template #title>仓库列表</template>
-            </el-menu-item>
-          </el-sub-menu>
-
-          <!-- 库存管理 -->
-          <el-sub-menu index="2">
-            <template #title>
-              <el-icon><Box /></el-icon>
-              <span>库存管理</span>
-            </template>
-            <el-menu-item index="/dashboard/inventory/query">
-              <el-icon><Search /></el-icon>
-              <template #title>库存查询</template>
-            </el-menu-item>
-            <el-menu-item index="/dashboard/inventory/inbound-post">
-              <el-icon><Upload /></el-icon>
-              <template #title>提交入库</template>
-            </el-menu-item>
-            <el-menu-item index="/dashboard/inventory/inbound-list">
-              <el-icon><Monitor /></el-icon>
-              <template #title>入库记录</template>
-            </el-menu-item>
-            <el-menu-item index="/dashboard/inventory/outbound">
-              <el-icon><Monitor /></el-icon>
-              <template #title>出库记录</template>
-            </el-menu-item>
-            <el-menu-item index="/dashboard/inventory/transfer-post">
-              <el-icon><Upload /></el-icon>
-              <template #title>创建调库</template>
-            </el-menu-item>
-            <el-menu-item index="/dashboard/inventory/transfer-list">
-              <el-icon><Monitor /></el-icon>
-              <template #title>调库记录</template>
-            </el-menu-item>
-          </el-sub-menu>
-
-          <!-- 订单管理 -->
-          <el-sub-menu index="3">
-            <template #title>
-              <el-icon><Document /></el-icon>
-              <span>订单模块</span>
-            </template>
-            <el-menu-item index="/dashboard/selection/list">
-              <el-icon><Service /></el-icon>
-              <template #title>选品单管理</template>
-            </el-menu-item>
-            <el-menu-item index="/dashboard/order/post">
-              <el-icon><FolderChecked /></el-icon>
-              <template #title>创建订单</template>
-            </el-menu-item>
-            <el-menu-item index="/dashboard/order/list">
-              <el-icon><Van /></el-icon>
-              <template #title>订单管理</template>
-            </el-menu-item>
-            <el-menu-item index="/dashboard/order/delivery">
-              <el-icon><Van /></el-icon>
-              <template #title>订单派送</template>
-            </el-menu-item>
-            <el-menu-item index="/dashboard/driver/approval">
-              <el-icon><User /></el-icon>
-              <template #title>司机审核</template>
-            </el-menu-item>
-          </el-sub-menu>
-
+          <div v-show="!isCollapse" class="menu-section-label">概览</div>
+          <el-menu-item index="/dashboard/welcome">
+            <el-icon><DataAnalysis /></el-icon>
+            <template #title>数据看板</template>
+          </el-menu-item>
           <el-menu-item index="/dashboard/ai/workbench">
             <el-icon><Service /></el-icon>
             <template #title>AI 工作台</template>
           </el-menu-item>
 
-          <!-- 客户管理 -->
-          <el-sub-menu index="6">
-            <template #title>
-              <el-icon><User /></el-icon>
-              <span>客户管理</span>
-            </template>
-            <el-menu-item index="/dashboard/customer/list">
-              <el-icon><User /></el-icon>
-              <template #title>客户列表</template>
-            </el-menu-item>
-          </el-sub-menu>
+          <div v-show="!isCollapse" class="menu-section-label">仓储与履约</div>
+          <el-menu-item index="/dashboard/inventory/query">
+            <el-icon><Box /></el-icon>
+            <template #title>库存台账</template>
+          </el-menu-item>
+          <el-menu-item index="/dashboard/inventory/ledger">
+            <el-icon><DocumentCopy /></el-icon>
+            <template #title>库存流水</template>
+          </el-menu-item>
+          <el-menu-item index="/dashboard/order/list">
+            <el-icon><Document /></el-icon>
+            <template #title>订单中心</template>
+          </el-menu-item>
+          <el-menu-item index="/dashboard/fulfillment">
+            <el-icon><Van /></el-icon>
+            <template #title>选品与派送</template>
+          </el-menu-item>
 
-          <!-- 营销管理 -->
-          <el-sub-menu index="7">
-            <template #title>
-              <el-icon><Document /></el-icon>
-              <span>营销管理</span>
-            </template>
-            <el-menu-item index="/dashboard/coupon/list">
-              <el-icon><DocumentCopy /></el-icon>
-              <template #title>优惠券管理</template>
-            </el-menu-item>
-            <el-menu-item index="/dashboard/coupon/failures">
-              <el-icon><DocumentCopy /></el-icon>
-              <template #title>领券异常处理</template>
-            </el-menu-item>
-            <el-menu-item index="/dashboard/points/list">
-              <el-icon><Document /></el-icon>
-              <template #title>积分管理</template>
-            </el-menu-item>
-            <el-menu-item index="/dashboard/member/level">
-              <el-icon><User /></el-icon>
-              <template #title>会员等级</template>
-            </el-menu-item>
-          </el-sub-menu>
-
-          <!-- 系统管理 -->
-          <el-sub-menu index="4">
-            <template #title>
-              <el-icon><Setting /></el-icon>
-              <span>系统管理</span>
-            </template>
-            <el-menu-item index="/dashboard/system/user">
-              <el-icon><User /></el-icon>
-              <template #title>用户管理</template>
-            </el-menu-item>
-            <el-menu-item index="/dashboard/system/roles">
-              <el-icon><Lock /></el-icon>
-              <template #title>角色权限</template>
-            </el-menu-item>
-          </el-sub-menu>
+          <div v-show="!isCollapse" class="menu-section-label">客户与运营</div>
+          <el-menu-item index="/dashboard/customer/list">
+            <el-icon><User /></el-icon>
+            <template #title>客户管理</template>
+          </el-menu-item>
+          <el-menu-item index="/dashboard/marketing">
+            <el-icon><Tickets /></el-icon>
+            <template #title>营销中心</template>
+          </el-menu-item>
+          <el-menu-item index="/dashboard/system">
+            <el-icon><Setting /></el-icon>
+            <template #title>系统管理</template>
+          </el-menu-item>
         </el-menu>
-      </el-aside>
+      </div>
 
-      <!-- 主区域 -->
-      <el-container>
-        <!-- 头部 -->
-        <el-header class="header">
-          <div class="header-left">
-            <el-icon class="toggle-icon" @click="isCollapse = !isCollapse">
-              <Menu />
-            </el-icon>
-            <span class="header-time">{{ currentTime }}</span>
-          </div>
-          <div class="header-right">
-            <el-dropdown>
-              <span class="user-info">
-                <el-avatar size="small" :src="userStore.getUserInfo()?.avatar || ''" />
-                <span class="username">{{userStore.getUserInfo()?.username || '用户'}}</span>
-              </span>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item @click="router.push('/dashboard/system/user')">个人中心</el-dropdown-item>
-                  <el-dropdown-item @click="handleLogout">退出登录</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
-          </div>
-        </el-header>
+      <div class="sidebar-footer">
+        <button class="pool-entry" type="button" @click="openFlexPoolConsole" :title="isCollapse ? 'FlexPool 线程池监控' : ''">
+          <el-icon><Cpu /></el-icon>
+          <span v-show="!isCollapse">FlexPool 监控</span>
+        </button>
+      </div>
+    </aside>
 
-        <!-- 主内容 -->
-        <el-main class="main">
-          <el-card class="content-card">
-            <RouterView />
-          </el-card>
-        </el-main>
-      </el-container>
-    </el-container>
+    <!-- 右侧主工作区：顶部吸顶 Header + 独立滚动内容区 -->
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button
+            type="button"
+            class="icon-btn"
+            @click="isCollapse = !isCollapse"
+            :title="isCollapse ? '展开侧边栏' : '收起侧边栏'"
+          >
+            <el-icon><Expand v-if="isCollapse" /><Fold v-else /></el-icon>
+          </button>
+
+          <div class="breadcrumb">
+            <span class="crumb-group">{{ breadcrumb.group }}</span>
+            <span class="crumb-sep">/</span>
+            <span class="crumb-current">{{ breadcrumb.title }}</span>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="clock-pill">
+            <span class="live-dot"></span>
+            <span>{{ currentTime }}</span>
+          </div>
+
+          <el-dropdown trigger="click">
+            <div class="user-trigger">
+              <el-avatar
+                v-if="userStore.getUserInfo()?.avatar"
+                :size="30"
+                :src="userStore.getUserInfo()?.avatar"
+              />
+              <div v-else class="avatar-fallback">{{ userInitial }}</div>
+              <span class="username">{{ userStore.getUserInfo()?.username || '管理员' }}</span>
+            </div>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item @click="router.push('/dashboard/system/user')">
+                  <el-icon><User /></el-icon>
+                  <span>用户管理</span>
+                </el-dropdown-item>
+                <el-dropdown-item divided @click="handleLogout">
+                  <el-icon><SwitchButton /></el-icon>
+                  <span>退出登录</span>
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </div>
+      </header>
+
+      <main class="main-scroll">
+        <div class="page-surface">
+          <RouterView />
+        </div>
+      </main>
+    </div>
   </div>
 </template>
 
 <style scoped>
-:host {
-  display: block;
-  margin: 0;
-  padding: 0;
-  height: 100vh;
+/* 锁定 100vh，彻底消除展开二级菜单撑高页面留白的布局 bug */
+.app-shell {
+  display: flex;
   width: 100vw;
-
+  height: 100vh;
+  overflow: hidden;
+  background-color: var(--bg-canvas);
 }
 
-.common-layout {
-  height: 100%;
+/* 左侧边栏 */
+.sidebar {
+  width: 232px;
+  height: 100vh;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-sidebar);
+  border-right: 1px solid var(--border-color);
+  transition: width 0.22s ease;
+  z-index: 20;
+}
+
+.sidebar.collapsed {
+  width: 68px;
+}
+
+.brand {
+  height: 56px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: pointer;
+  user-select: none;
+}
+
+.sidebar.collapsed .brand {
+  justify-content: center;
+  padding: 0;
+}
+
+.brand-logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  object-fit: cover;
+  display: block;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+}
+
+.brand-text {
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.brand-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+}
+
+.brand-sub {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0.08em;
+  margin-top: 2px;
+}
+
+.sidebar-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  padding: 8px 8px;
+}
+
+.menu-section-label {
+  padding: 10px 12px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #94a3b8;
+  letter-spacing: 0.05em;
+  user-select: none;
+}
+
+.side-menu {
+  border-right: none !important;
+  background: transparent !important;
+}
+
+.side-menu :deep(.el-menu--inline) {
+  padding: 0 !important;
+  margin: 0 !important;
+  background: transparent !important;
+}
+
+.side-menu :deep(.el-menu-item),
+.side-menu :deep(.el-sub-menu__title) {
+  height: 38px;
+  line-height: 38px;
+  margin: 0;
+  border-radius: 8px;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.side-menu :deep(.el-menu-item:hover),
+.side-menu :deep(.el-sub-menu__title:hover) {
+  background-color: var(--bg-subtle) !important;
+  color: var(--text-primary);
+}
+
+.side-menu :deep(.el-menu-item.is-active) {
+  background-color: var(--brand-primary-soft) !important;
+  color: var(--brand-primary) !important;
+  font-weight: 600;
+}
+
+.side-menu :deep(.el-sub-menu .el-menu-item) {
+  height: 34px;
+  line-height: 34px;
+  margin: 0;
+  font-size: 13px;
+  padding-left: 42px !important;
+}
+
+.sidebar-footer {
+  padding: 10px 12px;
+  border-top: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.pool-entry {
   width: 100%;
-
+  height: 36px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-canvas);
+  color: var(--text-secondary);
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: all 0.16s ease;
 }
 
-.layout-container {
-  height: 100%;
-  width: 100%;
-
+.pool-entry:hover {
+  border-color: #bfdbfe;
+  background: var(--brand-primary-soft);
+  color: var(--brand-primary);
 }
 
-.aside {
-  background-color: #545c64;
-  transition: width 0.3s;
-
-  border-radius: 18px 0 0 18px;
+/* 右侧工作区 */
+.workspace {
+  flex: 1;
+  min-width: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
-.logo {
-  height: 60px;
+.topbar {
+  height: 56px;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border-color);
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.icon-btn:hover {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+.crumb-group {
+  color: var(--text-muted);
+}
+
+.crumb-sep {
+  color: #cbd5e1;
+}
+
+.crumb-current {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.clock-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 0 3px var(--success-soft);
+}
+
+.user-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 5px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.user-trigger:hover {
+  background: var(--bg-subtle);
+  border-color: #cbd5e1;
+}
+
+.avatar-fallback {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--brand-primary-soft);
+  color: var(--brand-primary);
+  font-size: 12px;
+  font-weight: 700;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: white;
-  font-size: 18px;
-  background-color: #434a50;
-  transition: all 0.3s;
-  cursor: pointer;
-}
-
-.logo:hover {
-  background-color: #373d42;
-}
-
-.logo-collapsed {
-  font-size: 14px;
-}
-
-.logo-icon {
-  margin-right: 8px;
-  font-size: 24px;
-}
-
-.logo-collapsed .logo-icon {
-  margin-right: 0;
-  font-size: 28px;
-}
-
-.header {
-  background-color: #545c64;
-  box-shadow: 0 1px 4px rgba(0, 21, 41, 0.08);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  height: 60px;
-  padding: 0 20px;
-
-  border-radius: 0 18px 0 0;
-}
-
-.header-left {
-  display: flex;
-  align-items: center;
-}
-
-.toggle-icon {
-  font-size: 24px;
-  cursor: pointer;
-  margin-right: 20px;
-  color: #e4d9d9;
-}
-
-.header-right {
-  display: flex;
-  align-items: center;
-}
-
-.user-info {
-  display: flex;
-  align-items: center;
-  cursor: pointer;
 }
 
 .username {
-  margin-left: 8px;
-  color: #e4d9d9;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
 }
 
-.header-time {
-  color: #e4d9d9;
+/* 主内容区：使用 clamp() 紧凑适配单屏视口，不产生多余留白和滚动条 */
+.main-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: clamp(10px, 1.4vh, 16px) clamp(12px, 1.6vw, 20px);
+  display: flex;
+  flex-direction: column;
 }
 
-.main {
-  background-color: #cac6c6;
-  padding: 20px;
-  overflow: auto; /* 保留滚动 */
-  height: calc(100vh - 76px);
-  border-radius: 0 0 18px;
-}
-
-.content-card {
-  background-color: #fff;
-  border-radius: 18px;
-  height: 85vh;
-  overflow-y: auto; /* 添加垂直滚动 */
-  overflow-x: auto; /* 添加垂直滚动 */
-}
-
-.aside {
-  border-right: none !important;
-  transition: width 0.5s ease-in;
-}
-
-.el-menu {
-  border-right: none !important;
-}
-
-.el-menu--collapse {
-  transition-duration: 0.3s;
-  box-shadow: none !important;
-}
-
-.el-menu-item span,
-.el-sub-menu__title span {
-  transition: opacity 0.4s ease-in 0.1s;
-  opacity: 1;
-  visibility: visible;
-  display: inline-block;
-  white-space: nowrap;
-  min-width: 80px;
-}
-
-.el-menu--collapse .el-menu-item span,
-.el-menu--collapse .el-sub-menu__title span {
-  opacity: 0;
-  visibility: hidden;
-  min-width: 0;
-  transition: opacity 0.3s ease-in;
+.page-surface {
+  width: 100%;
+  max-width: 1600px;
+  margin: 0 auto;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: clamp(12px, 1.6vh, 18px) clamp(14px, 1.6vw, 20px);
+  box-shadow: var(--shadow-xs);
 }
 </style>

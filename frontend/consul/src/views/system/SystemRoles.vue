@@ -1,67 +1,70 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { getUsers, deleteUser } from '@/api/user';
-import type { UserListItem, PaginationParams } from '@/types/interfaces';
+import { Refresh, Search } from '@element-plus/icons-vue';
+import { deleteUser, getUsers } from '@/api/user';
+import type { PaginationParams, UserListItem } from '@/types/interfaces';
 import { useUserStore } from '@/stores/user';
 
-// Store user list and pagination state
+const userStore = useUserStore();
+const currentUser = computed(() => userStore.getUserInfo());
+const hasDeletePermission = computed(() => currentUser.value?.role_id === 1);
+
+const loading = ref(false);
 const userList = ref<UserListItem[]>([]);
+const keyword = ref('');
 const page = ref(1);
-const size = ref(10);
+const size = ref(12);
 const total = ref(0);
 
-// 获取当前用户信息
-const userStore = useUserStore();
-const currentUser = ref(userStore.getUserInfo());
-
-// 使用计算属性来判断是否有删除权限
-const hasDeletePermission = computed(() => {
-  const user = userStore.getUserInfo();
-  console.log('权限检查 - 当前用户:', user);
-  return user?.role_id === 1; // role_id为1表示管理员
+const filteredUsers = computed(() => {
+  const kw = keyword.value.trim().toLowerCase();
+  if (!kw) return userList.value;
+  return userList.value.filter(
+    (u) => u.username?.toLowerCase().includes(kw) || u.phone?.includes(kw)
+  );
 });
 
-// Fetch user list with pagination
 const fetchUserList = async () => {
+  loading.value = true;
   try {
     const params: PaginationParams = {
       current: page.value,
-      size: size.value,
+      size: size.value
     };
-
     const result = await getUsers(params);
     if (result.data.code === 200 && result.data.data?.records) {
       userList.value = result.data.data.records;
       total.value = result.data.data.total || 0;
     } else {
-      throw new Error('数据格式异常');
+      userList.value = [];
+      total.value = 0;
     }
   } catch (error) {
-    console.error('Failed to fetch user list:', error);
-    ElMessage.error('获取用户列表失败，请稍后重试');
+    console.error('获取成员列表失败:', error);
+    ElMessage.error('获取成员列表失败');
+  } finally {
+    loading.value = false;
   }
 };
 
-// 删除用户
-const handleDelete = async (userId: number, username: string) => {
+const handleDelete = async (row: UserListItem) => {
   if (!hasDeletePermission.value) {
     ElMessage.error('无权限执行删除操作');
     return;
   }
+  if (row.id === currentUser.value?.id) {
+    ElMessage.warning('不能删除当前正在登录的账号');
+    return;
+  }
 
   try {
-    await ElMessageBox.confirm(
-        `确定要删除用户 "${username}" 吗？此操作不可恢复！`,
-        '删除确认',
-        {
-          confirmButtonText: '确定',
-          cancelButtonText: '取消',
-          type: 'warning',
-        }
-    );
-
-    const response = await deleteUser(userId);
+    await ElMessageBox.confirm(`确定要删除成员「${row.username}」吗？此操作不可恢复。`, '删除确认', {
+      confirmButtonText: '确认删除',
+      cancelButtonText: '取消',
+      type: 'warning'
+    });
+    const response = await deleteUser(row.id);
     if (response.data.code === 200) {
       ElMessage.success('删除成功');
       await fetchUserList();
@@ -70,136 +73,157 @@ const handleDelete = async (userId: number, username: string) => {
     }
   } catch (error: any) {
     if (error !== 'cancel') {
-      console.error('Failed to delete user:', error);
-      ElMessage.error(error.message || '删除用户失败，请稍后重试');
+      ElMessage.error(error.message || '删除成员失败');
     }
   }
 };
 
-// Pagination handlers
-const handlePageChange = (newPage: number) => {
-  page.value = newPage;
-  fetchUserList();
-};
-
-const handleSizeChange = (newSize: number) => {
-  size.value = newSize;
-  page.value = 1;
-  fetchUserList();
-};
-
-onMounted(() => {
-  // 首先检查用户信息
-  currentUser.value = userStore.getUserInfo();
-  console.log('组件挂载 - 当前用户信息:', currentUser.value);
-
-  // 如果没有用户信息，可以在这里添加重新获取用户信息的逻辑
-  // 例如：重定向到登录页、刷新用户信息等
-
-  // 然后获取用户列表
-  fetchUserList();
-});
+onMounted(fetchUserList);
 </script>
 
 <template>
-  <div class="page-container">
-    <h1>用户管理</h1>
-    <hr>
-
-    <!-- 显示当前用户信息（调试用） -->
-    <div v-if="false" class="debug-info">
-      <p>当前用户: {{ currentUser?.username }}</p>
-      <p>角色ID: {{ currentUser?.role_id }}</p>
-      <p>是否有删除权限: {{ hasDeletePermission }}</p>
+  <div class="roles-view">
+    <div class="roles-toolbar">
+      <div class="toolbar-left">
+        <el-input
+          v-model="keyword"
+          placeholder="搜索用户名或手机号"
+          clearable
+          style="width: 220px"
+        >
+          <template #prefix>
+            <el-icon><Search /></el-icon>
+          </template>
+        </el-input>
+        <span class="member-count">共 {{ total }} 位后台成员</span>
+      </div>
+      <el-button @click="fetchUserList">
+        <el-icon><Refresh /></el-icon>
+        <span>刷新</span>
+      </el-button>
     </div>
 
-    <!-- 用户列表 -->
-    <div class="user-list-container">
-      <h2>所有用户</h2>
-      <el-table :data="userList" style="width: 100%">
-        <el-table-column prop="id" label="用户id" />
-        <el-table-column prop="username" label="用户名" />
-        <el-table-column prop="phone" label="手机号" />
-        <!-- 使用计算属性控制整列显示 -->
-        <el-table-column label="操作" v-if="hasDeletePermission">
+    <div class="roles-table-wrap">
+      <el-table :data="filteredUsers" v-loading="loading" height="100%" stripe style="width: 100%">
+        <el-table-column prop="id" label="ID" width="80" align="center" />
+        <el-table-column label="成员账号" min-width="180">
+          <template #default="{ row }">
+            <div class="user-cell">
+              <span class="mini-avatar">{{ (row.username || 'U').slice(0, 1).toUpperCase() }}</span>
+              <span class="user-name">{{ row.username }}</span>
+              <el-tag v-if="row.id === currentUser?.id" size="small" type="success" effect="plain">
+                当前登录
+              </el-tag>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="phone" label="手机号" min-width="150" />
+        <el-table-column label="角色权限" width="140" align="center">
+          <template #default="{ row }">
+            <el-tag size="small" :type="row.role_id === 1 ? 'primary' : 'info'">
+              {{ row.role_id === 1 ? '超级管理员' : `运营角色 #${row.role_id ?? '-'}` }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column v-if="hasDeletePermission" label="操作" width="120" fixed="right" align="right">
           <template #default="{ row }">
             <el-button
-                type="danger"
-                size="small"
-                @click="handleDelete(row.id, row.username)"
+              link
+              type="danger"
+              size="small"
+              :disabled="row.id === currentUser?.id"
+              @click="handleDelete(row)"
             >
               删除
             </el-button>
           </template>
         </el-table-column>
       </el-table>
+    </div>
 
-      <!-- Pagination -->
-      <div class="pagination-container">
-        <el-pagination
-            :current-page="page"
-            :page-size="size"
-            :total="total"
-            :page-sizes="[10, 20, 50, 100]"
-            layout="total, sizes, prev, pager, next, jumper"
-            @current-change="handlePageChange"
-            @size-change="handleSizeChange"
-        />
-      </div>
+    <div class="roles-footer">
+      <el-pagination
+        v-model:current-page="page"
+        v-model:page-size="size"
+        :total="total"
+        :page-sizes="[12, 20, 50]"
+        layout="total, sizes, prev, pager, next"
+        background
+        small
+        @current-change="fetchUserList"
+        @size-change="fetchUserList"
+      />
     </div>
   </div>
 </template>
 
-
 <style scoped>
-.page-container {
-  margin-top: 10px;
+.roles-view {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  padding: 20px;
+  gap: clamp(8px, 1.1vh, 12px);
 }
 
-.user-list-container {
-  width: 100%;
-  align-content: center;
-  background-color: #fff;
-  border-radius: 8px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-  padding: 20px;
-  overflow-y: auto;
-  overflow-x: auto;
-}
-
-h1 {
-  margin-bottom: 20px;
-}
-
-h2 {
-  margin-bottom: 15px;
-}
-
-hr {
-  width: 100%;
-  max-width: 700px;
-  margin-bottom: 20px;
-}
-
-.pagination-container {
+.roles-toolbar {
+  flex-shrink: 0;
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: clamp(8px, 1vh, 11px) clamp(10px, 1.2vw, 14px);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+}
+
+.toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.member-count {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.roles-table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.user-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mini-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--brand-primary-soft);
+  color: var(--brand-primary);
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
-  margin-top: 20px;
-  padding-bottom: 20px;
+  flex-shrink: 0;
 }
 
-/* Ensure table columns are evenly spaced */
-.el-table th, .el-table td {
-  text-align: center; /* Center-align text for better appearance */
+.user-name {
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
-.el-table .el-table__cell {
-  padding: 10px; /* Adjust padding for consistency */
-  height: 100%;
+.roles-footer {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
 }
 </style>
