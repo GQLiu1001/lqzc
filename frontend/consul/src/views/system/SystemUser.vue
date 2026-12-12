@@ -8,7 +8,7 @@
       </div>
       <div class="profile-name">{{ currentUser?.username || '管理员' }}</div>
       <el-tag size="small" :type="currentUser?.role_id === 1 ? 'primary' : 'info'" effect="light">
-        {{ currentUser?.role_id === 1 ? '超级管理员' : '运营成员' }}
+        {{ currentUser?.role_id === 1 ? '系统管理员' : '普通员工' }}
       </el-tag>
 
       <div class="profile-meta">

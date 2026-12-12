@@ -121,7 +121,7 @@ onMounted(fetchUserList);
         <el-table-column label="角色权限" width="140" align="center">
           <template #default="{ row }">
             <el-tag size="small" :type="row.role_id === 1 ? 'primary' : 'info'">
-              {{ row.role_id === 1 ? '超级管理员' : `运营角色 #${row.role_id ?? '-'}` }}
+              {{ row.role_id === 1 ? '系统管理员' : '普通员工' }}
             </el-tag>
           </template>
         </el-table-column>
