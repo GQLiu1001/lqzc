@@ -8,9 +8,24 @@ import java.util.Date;
 @Data
 public class DispatchOrderFetchRecords {
     /**
+     * 订单ID
+     */
+    private Long id;
+
+    /**
      * 订单编号
      */
     private String orderNo;
+
+    /**
+     * 派送状态：0=待派送 1=待接单 2=派送中 3=已完成
+     */
+    private Integer dispatchStatus;
+
+    /**
+     * 司机ID
+     */
+    private Long driverId;
 
     /**
      * 客户手机号

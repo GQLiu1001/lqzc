@@ -35,20 +35,21 @@ import {
   Crown,
   History,
   MapPin,
-  ShieldCheck,
   Sparkles,
   Ticket,
-  Wallet,
   Truck,
-  Clock,
-  CheckCircle2,
-  Circle,
+  Edit,
+  Gift,
+  Plus,
+  RefreshCw,
+  LogOut,
+  Package,
+  ChevronRight,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { ProfileEditDialog } from "./ProfileEditDialog";
-import { mallApi, authApi, addressApi, pointsApi, couponApi, orderApi, payApi, UserProfile, Address, PointsOverview, PointsLog, MyCoupon, OrderListItem, isLoggedIn, clearCustomerToken } from "@/lib/api";
-import { Edit, Gift, Volume2, X } from "lucide-react";
+import { authApi, addressApi, pointsApi, couponApi, orderApi, payApi, UserProfile, Address, PointsOverview, PointsLog, MyCoupon, OrderListItem, isLoggedIn, clearCustomerToken } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import { CouponCenter } from "./CouponCenter";
 
@@ -137,9 +138,10 @@ const UserDashboard = ({ onBack }: UserDashboardProps) => {
   
   // 领券中心状态
   const [couponCenterOpen, setCouponCenterOpen] = useState(false);
-  
-  // 公告横幅状态
-  const [showAnnouncement, setShowAnnouncement] = useState(true);
+
+  // 订单筛选与右侧资产 Tab
+  const [orderStatusFilter, setOrderStatusFilter] = useState<number | "all">("all");
+  const [assetTab, setAssetTab] = useState<"coupon" | "points">("coupon");
 
   const openAddAddress = () => {
     setEditingAddress({
@@ -590,114 +592,133 @@ const UserDashboard = ({ onBack }: UserDashboardProps) => {
     return statusMap[status] || '未知';
   };
 
-  // 统计卡片数据（需要在addresses, pointsOverview, coupons之后定义）
-  const stats = [
-    {
-      title: "积分",
-      value: pointsOverview.balance.toLocaleString(),
-      hint: `累计获取 ${pointsOverview.total_earned.toLocaleString()}`,
-      icon: Sparkles,
-      gradient: "from-indigo-500/80 to-sky-500/80",
-    },
-    {
-      title: "优惠券",
-      value: `${coupons.length} 张`,
-      hint: "查看优惠券详情",
-      icon: Ticket,
-      gradient: "from-amber-500/80 to-orange-400/80",
-    },
-    {
-      title: "收货地址",
-      value: `${addresses.length} 个`,
-      hint: "管理收货地址",
-      icon: MapPin,
-      gradient: "from-blue-500/80 to-purple-500/80",
-    },
+  const filteredOrders =
+    orderStatusFilter === "all"
+      ? orders
+      : orders.filter((o) => o.status === orderStatusFilter);
+
+  const validCouponsCount = coupons.filter((c) => c.status !== "disabled").length;
+
+  const orderStatusTabs: { key: number | "all"; label: string }[] = [
+    { key: "all", label: "全部" },
+    { key: 0, label: "待支付" },
+    { key: 1, label: "待发货" },
+    { key: 2, label: "配送中" },
+    { key: 3, label: "待确认" },
+    { key: 4, label: "已完成" },
   ];
+
+  const getOrderStatusBadgeClass = (status: number) => {
+    switch (status) {
+      case 0:
+        return "bg-amber-50 border-amber-200 text-amber-700";
+      case 1:
+        return "bg-sky-50 border-sky-200 text-sky-700";
+      case 2:
+        return "bg-blue-50 border-blue-200 text-blue-700";
+      case 3:
+        return "bg-indigo-50 border-indigo-200 text-indigo-700";
+      case 4:
+        return "bg-emerald-50 border-emerald-200 text-emerald-700";
+      default:
+        return "bg-stone-100 border-stone-200 text-stone-500";
+    }
+  };
 
   if (!isAuthed) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-indigo-50 flex items-center justify-center px-4">
-        <Card className="w-full max-w-lg border-0 shadow-2xl">
-          <CardHeader className="flex-row items-center justify-between gap-4">
-            <div>
-              <CardTitle className="text-gray-900">账户中心</CardTitle>
-              <CardDescription>登录 / 注册 / 找回密码</CardDescription>
-            </div>
-            <div className="flex gap-2">
-              {[
-                { key: "login", label: "登录" },
-                { key: "register", label: "注册" },
-                { key: "reset", label: "忘记密码" },
-              ].map((tab) => (
-                <Button
-                  key={tab.key}
-                  size="sm"
-                  variant={authTab === tab.key ? "default" : "outline"}
-                  onClick={() => setAuthTab(tab.key as "login" | "register" | "reset")}
-                >
-                  {tab.label}
-                </Button>
-              ))}
+      <div className="max-w-md mx-auto px-4 py-12">
+        <Card className="border border-stone-200/80 bg-white shadow-sm rounded-2xl overflow-hidden">
+          <CardHeader className="pb-4 border-b border-stone-100 bg-stone-50/50">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <CardTitle className="text-lg text-slate-900">账户中心</CardTitle>
+                <CardDescription className="text-xs mt-0.5">登录以管理订单、优惠券与收货地址</CardDescription>
+              </div>
+              <div className="inline-flex rounded-full bg-stone-200/70 p-0.5">
+                {[
+                  { key: "login", label: "登录" },
+                  { key: "register", label: "注册" },
+                  { key: "reset", label: "重置" },
+                ].map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setAuthTab(tab.key as "login" | "register" | "reset")}
+                    className={`px-3 py-1 text-xs font-medium rounded-full transition-colors ${
+                      authTab === tab.key
+                        ? "bg-slate-900 text-white shadow-sm"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </CardHeader>
-          <CardContent>
-            <form className="grid gap-4" onSubmit={handleAuthSubmit}>
-              <div className="space-y-2">
-                <p className="text-sm text-gray-600">手机号</p>
+          <CardContent className="pt-5">
+            <form className="grid gap-3.5" onSubmit={handleAuthSubmit}>
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-slate-600">手机号</p>
                 <Input
                   value={authForm.phone}
                   onChange={(e) => setAuthForm((p) => ({ ...p, phone: e.target.value }))}
                   placeholder="请输入手机号"
+                  className="h-9 rounded-lg border-stone-200"
                 />
               </div>
               {authTab === "register" && (
-                <div className="space-y-2">
-                  <p className="text-sm text-gray-600">昵称（可选）</p>
+                <div className="space-y-1.5">
+                  <p className="text-xs font-medium text-slate-600">昵称（可选）</p>
                   <Input
                     value={authForm.nickname}
                     onChange={(e) => setAuthForm((p) => ({ ...p, nickname: e.target.value }))}
                     placeholder="请输入昵称"
+                    className="h-9 rounded-lg border-stone-200"
                   />
                 </div>
               )}
-              <div className="space-y-2">
-                <p className="text-sm text-gray-600">{authTab === "reset" ? "新密码" : "密码"}</p>
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-slate-600">{authTab === "reset" ? "新密码" : "密码"}</p>
                 <Input
                   type="password"
                   value={authForm.password}
                   onChange={(e) => setAuthForm((p) => ({ ...p, password: e.target.value }))}
                   placeholder={authTab === "reset" ? "请输入新密码" : "请输入密码"}
+                  className="h-9 rounded-lg border-stone-200"
                 />
               </div>
               {authTab === "register" && (
-                <div className="space-y-2">
-                  <p className="text-sm text-gray-600">确认密码</p>
+                <div className="space-y-1.5">
+                  <p className="text-xs font-medium text-slate-600">确认密码</p>
                   <Input
                     type="password"
                     value={authForm.confirm}
                     onChange={(e) => setAuthForm((p) => ({ ...p, confirm: e.target.value }))}
                     placeholder="请再次输入密码"
+                    className="h-9 rounded-lg border-stone-200"
                   />
                 </div>
               )}
               {authError && (
-                <p className="text-sm text-rose-500">{authError}</p>
+                <p className="text-xs text-rose-600 bg-rose-50 border border-rose-100 rounded-lg px-3 py-2">{authError}</p>
               )}
-              <div className="flex gap-3">
-                <Button 
-                  type="submit" 
-                  className="bg-indigo-600 hover:bg-indigo-700 text-white flex-1"
+              <div className="flex gap-2 pt-1">
+                <Button
+                  type="submit"
+                  className="bg-slate-900 hover:bg-slate-800 text-white flex-1 h-9 rounded-lg"
                   disabled={authLoading}
                 >
                   {authLoading ? "处理中..." : (
                     authTab === "login" ? "登录" :
-                    authTab === "register" ? "注册" : "重置密码"
+                    authTab === "register" ? "注册账号" : "重置密码"
                   )}
                 </Button>
                 <Button
                   type="button"
                   variant="outline"
+                  className="h-9 rounded-lg border-stone-200"
                   onClick={() => {
                     setAuthForm({ phone: "", password: "", confirm: "", nickname: "" });
                     setAuthError(null);
@@ -706,395 +727,306 @@ const UserDashboard = ({ onBack }: UserDashboardProps) => {
                   清空
                 </Button>
               </div>
-              <p className="text-xs text-gray-500">测试提示：先注册账号，再登录</p>
+              <div className="flex items-center justify-between pt-2 border-t border-stone-100">
+                {onBack ? (
+                  <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs text-slate-600" onClick={onBack}>
+                    <ArrowLeft className="h-3.5 w-3.5 mr-1" />
+                    返回商城
+                  </Button>
+                ) : (
+                  <span />
+                )}
+                <span className="text-[11px] text-slate-400">测试提示：先注册账号再登录</span>
+              </div>
             </form>
           </CardContent>
-          <div className="flex items-center justify-between px-6 pb-6">
-            {onBack ? (
-              <Button variant="outline" onClick={onBack}>
-                返回商城
-              </Button>
-            ) : (
-              <span />
-            )}
-            <span className="text-xs text-gray-400">安全提示：请勿泄露账号密码</span>
-          </div>
         </Card>
       </div>
     );
   }
 
   return (
-    <section className="container mx-auto px-4 pt-28 pb-16">
-      <div className="grid gap-6">
-        <Card className="border-0 bg-gradient-to-r from-sky-100 via-white to-indigo-100 shadow-xl">
-          <CardHeader className="flex flex-col md:flex-row md:items-center md:justify-between space-y-4 md:space-y-0">
-            <div className="flex items-center gap-4">
-              <Avatar className="h-16 w-16 ring-4 ring-white/70 shadow-lg">
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 py-5">
+      <div className="space-y-4">
+        {/* 顶部紧凑账户概览条：个人信息 + 核心资产指标 + 快捷操作 */}
+        <div className="rounded-2xl border border-stone-200/80 bg-white shadow-sm px-5 py-4">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            {/* 左侧头像与基础资料 */}
+            <div className="flex items-center gap-3.5 min-w-0">
+              <Avatar className="h-12 w-12 ring-2 ring-stone-100 shrink-0">
                 <AvatarImage src={userProfile.avatar} alt={userProfile.nickname} />
-                <AvatarFallback>CC</AvatarFallback>
+                <AvatarFallback className="bg-slate-900 text-white text-sm font-medium">
+                  {userProfile.nickname?.slice(0, 2) || "会员"}
+                </AvatarFallback>
               </Avatar>
-              <div>
-                <p className="text-sm text-gray-500">欢迎回来</p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-2xl font-bold text-gray-900">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-lg font-semibold text-slate-900 truncate">
                     {userProfile.nickname}
                   </span>
-                  <Badge className="bg-indigo-600 text-white shadow-sm cursor-pointer" onClick={() => setDetailDialog("points")}>
-                    <Crown className="h-3 w-3 mr-1" />
+                  <button
+                    type="button"
+                    onClick={() => setDetailDialog("points")}
+                    className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200/80 px-2.5 py-0.5 text-xs font-medium text-amber-800 hover:bg-amber-100 transition-colors"
+                  >
+                    <Crown className="h-3 w-3 text-amber-600" />
                     {userProfile.level_name || "普通会员"}
-                  </Badge>
-                  <Button variant="ghost" size="icon" className="h-6 w-6 ml-1" onClick={() => setProfileDialogOpen(true)}>
-                    <Edit className="h-4 w-4 text-gray-500" />
-                  </Button>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setProfileDialogOpen(true)}
+                    className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-700 transition-colors"
+                    title="编辑个人资料"
+                  >
+                    <Edit className="h-3.5 w-3.5" />
+                  </button>
                 </div>
-                <p className="text-sm text-gray-600 mt-1">
-                  {userProfile.phone} · {userProfile.email || "未绑定邮箱"}
+                <p className="text-xs text-slate-500 mt-0.5 truncate">
+                  {userProfile.phone || "未绑定手机"} · {userProfile.email || "未绑定邮箱"}
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-3">
-              <Button
-                variant="outline"
-                className="border-indigo-200 text-indigo-700 hover:bg-indigo-50"
-                onClick={() => scrollTo(ordersRef)}
+
+            {/* 中间紧凑数字指标条 */}
+            <div className="grid grid-cols-4 gap-2 sm:gap-3 lg:border-x lg:border-stone-100 lg:px-6">
+              <button
+                type="button"
+                onClick={() => setDetailDialog("points")}
+                className="text-left rounded-xl px-3 py-1.5 hover:bg-stone-50 transition-colors"
               >
-                <History className="h-4 w-4 mr-1.5" />
-                跳到历史订单
-              </Button>
-              <Button
-                variant="outline"
-                className="border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-                onClick={() => scrollTo(addressRef)}
+                <div className="text-[11px] text-slate-400 flex items-center gap-1">
+                  <Sparkles className="h-3 w-3 text-amber-500" />
+                  积分
+                </div>
+                <div className="text-base font-bold text-slate-900 tabular-nums mt-0.5">
+                  {pointsOverview.balance.toLocaleString()}
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDetailDialog("coupon")}
+                className="text-left rounded-xl px-3 py-1.5 hover:bg-stone-50 transition-colors"
               >
-                <MapPin className="h-4 w-4 mr-1.5" />
-                跳到收货地址
+                <div className="text-[11px] text-slate-400 flex items-center gap-1">
+                  <Ticket className="h-3 w-3 text-amber-600" />
+                  可用券
+                </div>
+                <div className="text-base font-bold text-slate-900 tabular-nums mt-0.5">
+                  {validCouponsCount}
+                  <span className="text-xs font-normal text-slate-400 ml-0.5">张</span>
+                </div>
+              </button>
+              <div className="rounded-xl px-3 py-1.5">
+                <div className="text-[11px] text-slate-400 flex items-center gap-1">
+                  <Package className="h-3 w-3 text-slate-500" />
+                  订单
+                </div>
+                <div className="text-base font-bold text-slate-900 tabular-nums mt-0.5">
+                  {orders.length}
+                  <span className="text-xs font-normal text-slate-400 ml-0.5">笔</span>
+                </div>
+              </div>
+              <div className="rounded-xl px-3 py-1.5">
+                <div className="text-[11px] text-slate-400 flex items-center gap-1">
+                  <MapPin className="h-3 w-3 text-slate-500" />
+                  地址
+                </div>
+                <div className="text-base font-bold text-slate-900 tabular-nums mt-0.5">
+                  {addresses.length}
+                  <span className="text-xs font-normal text-slate-400 ml-0.5">个</span>
+                </div>
+              </div>
+            </div>
+
+            {/* 右侧动作区 */}
+            <div className="flex items-center gap-2 shrink-0">
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 rounded-full border-amber-200 bg-amber-50/80 text-amber-800 hover:bg-amber-100 text-xs px-3"
+                onClick={() => setCouponCenterOpen(true)}
+              >
+                <Gift className="h-3.5 w-3.5 mr-1" />
+                领券中心
               </Button>
               {onBack && (
                 <Button
+                  size="sm"
                   variant="outline"
-                  className="border-indigo-200 text-indigo-700 hover:bg-indigo-50"
+                  className="h-8 rounded-full border-stone-200 text-slate-700 hover:bg-stone-100 text-xs px-3"
                   onClick={onBack}
                 >
-                  <ArrowLeft className="h-4 w-4 mr-1.5" />
+                  <ArrowLeft className="h-3.5 w-3.5 mr-1" />
                   返回商城
                 </Button>
               )}
               <Button
-                variant="outline"
-                className="border-rose-200 text-rose-600 hover:bg-rose-50"
+                size="sm"
+                variant="ghost"
+                className="h-8 rounded-full text-slate-500 hover:text-rose-600 hover:bg-rose-50 text-xs px-2.5"
                 onClick={handleLogout}
               >
-                退出登录
+                <LogOut className="h-3.5 w-3.5 mr-1" />
+                退出
               </Button>
             </div>
-          </CardHeader>
-        </Card>
+          </div>
+        </div>
 
-        {/* 活动公告横幅 */}
-        {showAnnouncement && (
-          <Card className="border-0 bg-gradient-to-r from-rose-500 via-orange-500 to-amber-500 text-white shadow-lg overflow-hidden">
-            <CardContent className="p-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3 flex-1">
-                  <Volume2 className="h-5 w-5 shrink-0 animate-pulse" />
-                  <span className="font-medium">🎉 限时抢券：新用户专享优惠券限量发放中，先到先得！</span>
+        {/* 主体两栏：左 8 列核心订单，右 4 列收货地址 + 券与积分 */}
+        <div className="grid lg:grid-cols-12 gap-4 items-start">
+          {/* 左侧：我的订单 */}
+          <div ref={ordersRef} className="lg:col-span-8">
+            <Card className="border border-stone-200/80 bg-white shadow-sm rounded-2xl overflow-hidden">
+              <CardHeader className="px-5 py-3.5 border-b border-stone-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 space-y-0">
+                <div className="flex items-center gap-2">
+                  <History className="h-4 w-4 text-slate-700" />
+                  <CardTitle className="text-base font-semibold text-slate-900">我的订单</CardTitle>
+                  <span className="text-xs text-slate-400">({filteredOrders.length})</span>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    className="bg-white/20 hover:bg-white/30 text-white border-white/30 h-7"
-                    onClick={() => setCouponCenterOpen(true)}
-                  >
-                    <Gift className="h-3 w-3 mr-1" />
-                    立即领取
-                  </Button>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {orderStatusTabs.map((tab) => (
+                    <button
+                      key={String(tab.key)}
+                      type="button"
+                      onClick={() => setOrderStatusFilter(tab.key)}
+                      className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
+                        orderStatusFilter === tab.key
+                          ? "bg-slate-900 text-white"
+                          : "bg-stone-100 text-slate-600 hover:bg-stone-200/70"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-6 w-6 text-white/80 hover:text-white hover:bg-white/20"
-                    onClick={() => setShowAnnouncement(false)}
+                    className="h-7 w-7 rounded-full text-slate-400 hover:text-slate-700"
+                    onClick={fetchOrders}
+                    title="刷新订单"
                   >
-                    <X className="h-4 w-4" />
+                    <RefreshCw className={`h-3.5 w-3.5 ${ordersLoading ? "animate-spin" : ""}`} />
                   </Button>
                 </div>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        <div className="grid md:grid-cols-4 gap-4">
-          {stats.map((item) => (
-            <Card
-              key={item.title}
-              className={`border-0 bg-gradient-to-br ${item.gradient} text-white shadow-lg`}
-            >
-              <CardContent className="p-5">
-                <div className="flex items-center justify-between">
-                  <p className="text-sm text-white/80">{item.title}</p>
-                  <item.icon className="h-5 w-5" />
-                </div>
-                <p className="text-3xl font-bold mt-2">{item.value}</p>
-                <p className="text-xs text-white/80 mt-1">{item.hint}</p>
-              </CardContent>
-            </Card>
-          ))}
-          
-          {/* 领券中心入口 */}
-          <Card
-            className="border-0 bg-gradient-to-br from-rose-500/80 to-pink-500/80 text-white shadow-lg cursor-pointer hover:scale-105 transition-transform"
-            onClick={() => setCouponCenterOpen(true)}
-          >
-            <CardContent className="p-5">
-              <div className="flex items-center justify-between">
-                <p className="text-sm text-white/80">领券中心</p>
-                <Gift className="h-5 w-5" />
-              </div>
-              <p className="text-3xl font-bold mt-2">抢券</p>
-              <p className="text-xs text-white/80 mt-1">限时优惠，先到先得</p>
-            </CardContent>
-          </Card>
-        </div>
-
-
-        <div className="grid lg:grid-cols-2 gap-6">
-          <Card className="border-0 bg-white/90 backdrop-blur shadow-xl">
-            <CardHeader className="flex-row items-start justify-between gap-2">
-              <div>
-                <CardTitle className="flex items-center gap-2 text-gray-900">
-                  <Sparkles className="h-5 w-5 text-indigo-500" />
-                  积分
-                </CardTitle>
-                <CardDescription>消费可获得积分并抵扣现金</CardDescription>
-              </div>
-              <Button variant="ghost" size="sm" onClick={() => setDetailDialog("points")}>
-                查看详情
-              </Button>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-100">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-gray-600">当前积分</p>
-                    <p className="text-3xl font-bold text-indigo-700">{pointsOverview.balance.toLocaleString()}</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-sm text-gray-600">可抵扣</p>
-                    <p className="text-xl font-semibold text-indigo-700">¥{(pointsOverview.balance / 10).toFixed(0)}</p>
-                  </div>
-                </div>
-                <div className="mt-4 space-y-2">
-                  <div className="flex items-center justify-between text-sm text-gray-600">
-                    <span>累计获取 · {pointsOverview.total_earned.toLocaleString()}</span>
-                    <span>累计消耗 {pointsOverview.total_spent.toLocaleString()}</span>
-                  </div>
-                  <Progress value={pointsOverview.total_earned > 0 ? (pointsOverview.balance / pointsOverview.total_earned) * 100 : 0} />
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                <div className="flex items-center justify-between text-sm text-gray-500">
-                  <span>最近变动</span>
-                  <span>{pointsLogs.length > 0 ? `共 ${pointsLogs.length} 条记录` : '暂无记录'}</span>
-                </div>
-                <div className="grid gap-2">
-                  {pointsLogs.slice(0, 2).map((log) => (
-                    <div key={log.id} className="flex items-center justify-between rounded-xl border border-gray-100 px-4 py-2.5">
-                      <div className="flex items-center gap-3">
-                        <div className={`h-10 w-10 rounded-xl flex items-center justify-center font-semibold text-sm ${
-                          log.change_amount >= 0 
-                            ? 'bg-indigo-100 text-indigo-700' 
-                            : 'bg-pink-100 text-pink-700'
-                        }`}>
-                          {log.change_amount >= 0 ? `+${log.change_amount}` : log.change_amount}
-                        </div>
-                        <div>
-                          <p className="font-medium text-gray-800">{log.remark || getSourceTypeName(log.source_type)}</p>
-                          <p className="text-xs text-gray-500">余额：{log.balance_after}</p>
-                        </div>
-                      </div>
-                      <span className="text-sm text-gray-500">{log.create_time?.split(' ')[0]}</span>
-                    </div>
-                  ))}
-                  {pointsLogs.length === 0 && (
-                    <div className="text-center text-gray-400 py-4 text-sm">暂无积分变动记录</div>
-                  )}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="border-0 bg-white/90 backdrop-blur shadow-xl">
-            <CardHeader className="flex-row items-start justify-between gap-2">
-              <div>
-                <CardTitle className="flex items-center gap-2 text-gray-900">
-                  <Ticket className="h-5 w-5 text-amber-500" />
-                  优惠券
-                </CardTitle>
-                <CardDescription>精选券包，实时展示即将到期的福利</CardDescription>
-              </div>
-              <Button variant="ghost" size="sm" onClick={() => setDetailDialog("coupon")}>
-                查看详情
-              </Button>
-            </CardHeader>
-            <CardContent className="grid gap-3">
-              {coupons.map((coupon) => (
-                <div
-                  key={coupon.title}
-                  className={`rounded-2xl border p-4 space-y-2 transition-all hover:-translate-y-1 hover:shadow ${coupon.status === "warning"
-                      ? "border-amber-200 bg-amber-50/60"
-                      : coupon.status === "disabled"
-                        ? "border-gray-200 bg-gray-50"
-                        : "border-emerald-100 bg-emerald-50/70"
-                    }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="text-xl font-semibold text-gray-900">
-                      {coupon.title}
-                    </div>
-                    <Badge
-                      variant="outline"
-                      className="border-dashed border-gray-300 bg-white/60 text-gray-700"
-                    >
-                      {coupon.tag}
-                    </Badge>
-                  </div>
-                  <p className="text-sm text-gray-600">{coupon.desc}</p>
-                  <div className="flex items-center justify-between">
-                    <span
-                      className={`text-xs ${coupon.status === "warning"
-                          ? "text-amber-700"
-                          : "text-gray-500"
-                        }`}
-                    >
-                      {coupon.expire}
-                    </span>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="text-indigo-700 hover:text-indigo-900"
-                    >
-                      立即使用
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="grid lg:grid-cols-3 gap-6">
-          <div ref={ordersRef} className="lg:col-span-2">
-            <Card className="border-0 bg-white/90 backdrop-blur shadow-xl">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-gray-900">
-                  <History className="h-5 w-5 text-teal-500" />
-                  历史订单
-                </CardTitle>
-                <CardDescription>订单流转、售后状态一目了然</CardDescription>
               </CardHeader>
-              <CardContent className="px-0">
+              <CardContent className="p-0">
                 <Table>
                   <TableHeader>
-                    <TableRow>
-                      <TableHead className="pl-6">订单号</TableHead>
-                      <TableHead>金额</TableHead>
-                      <TableHead>状态</TableHead>
-                      <TableHead>时间</TableHead>
-                      <TableHead className="pr-6 text-right">备注</TableHead>
+                    <TableRow className="bg-stone-50/70 hover:bg-stone-50/70 border-stone-100">
+                      <TableHead className="pl-5 h-9 text-xs font-medium text-slate-500">订单号 / 下单时间</TableHead>
+                      <TableHead className="h-9 text-xs font-medium text-slate-500">金额</TableHead>
+                      <TableHead className="h-9 text-xs font-medium text-slate-500">状态</TableHead>
+                      <TableHead className="pr-5 h-9 text-xs font-medium text-slate-500 text-right">操作</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {orders.length === 0 ? (
+                    {filteredOrders.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={5} className="text-center text-gray-500 py-8">
-                          暂无订单记录
+                        <TableCell colSpan={4} className="text-center py-12">
+                          <div className="flex flex-col items-center gap-2 text-slate-400">
+                            <Package className="h-8 w-8 text-stone-300" />
+                            <p className="text-sm text-slate-500">
+                              {orderStatusFilter === "all" ? "暂无订单记录" : "当前状态下暂无订单"}
+                            </p>
+                            {onBack && orderStatusFilter === "all" && (
+                              <Button
+                                size="sm"
+                                className="mt-1 h-8 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs px-4"
+                                onClick={onBack}
+                              >
+                                去商城选购瓷砖
+                              </Button>
+                            )}
+                          </div>
                         </TableCell>
                       </TableRow>
                     ) : (
-                      orders.map((order) => (
+                      filteredOrders.map((order) => (
                         <TableRow
                           key={order.order_no}
-                          className="hover:bg-gray-50/70 cursor-pointer"
+                          className="hover:bg-stone-50/70 cursor-pointer border-stone-100"
                           onClick={() => {
                             setActiveOrder(order);
                             setOrderDialogOpen(true);
                           }}
                         >
-                          <TableCell className="pl-6 font-medium text-gray-900">
-                            {order.order_no}
+                          <TableCell className="pl-5 py-3">
+                            <div className="font-mono text-xs font-medium text-slate-900">
+                              {order.order_no}
+                            </div>
+                            <div className="text-[11px] text-slate-400 mt-0.5">
+                              {order.create_time?.replace("T", " ").slice(0, 16) || "-"} · {order.items?.length || 0} 件商品
+                            </div>
                           </TableCell>
-                          <TableCell className="text-gray-900 font-semibold">
-                            ¥{order.payable_amount?.toFixed(2) || '0.00'}
+                          <TableCell className="py-3 font-semibold text-sm text-slate-900 tabular-nums">
+                            ¥{order.payable_amount?.toFixed(2) || "0.00"}
                           </TableCell>
-                          <TableCell>
+                          <TableCell className="py-3">
                             <Badge
                               variant="outline"
-                              className={`${
-                                order.status === 4 ? 'bg-teal-50 border-teal-200 text-teal-700' :
-                                order.status === 3 ? 'bg-blue-50 border-blue-200 text-blue-700' :
-                                order.status === 5 ? 'bg-gray-100 border-gray-200 text-gray-500' :
-                                'bg-amber-50 border-amber-200 text-amber-700'
-                              }`}
+                              className={`text-[11px] font-medium ${getOrderStatusBadgeClass(order.status)}`}
                             >
                               {getOrderStatusName(order.status)}
                             </Badge>
-                            {order.status === 0 && (
-                              <>
-                                <Button
-                                  size="sm"
-                                  className="ml-2 text-xs h-6 bg-blue-600 hover:bg-blue-700 text-white"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handlePayOrder(order.order_no);
-                                  }}
-                                >
-                                  去支付
-                                </Button>
+                          </TableCell>
+                          <TableCell className="pr-5 py-3 text-right">
+                            <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
+                              {order.status === 0 && (
+                                <>
+                                  <Button
+                                    size="sm"
+                                    className="h-7 px-2.5 text-xs rounded-lg bg-blue-600 hover:bg-blue-700 text-white"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handlePayOrder(order.order_no);
+                                    }}
+                                  >
+                                    去支付
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-7 px-2.5 text-xs rounded-lg border-stone-200 text-slate-600 hover:bg-stone-100"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleSyncPayStatus(order.order_no);
+                                    }}
+                                  >
+                                    同步状态
+                                  </Button>
+                                </>
+                              )}
+                              {(order.status === 1 || order.status === 2) && (
                                 <Button
                                   size="sm"
                                   variant="outline"
-                                  className="ml-1.5 text-xs h-6 border-slate-300 text-slate-600 hover:bg-slate-50"
+                                  className="h-7 px-2.5 text-xs rounded-lg border-rose-200 text-rose-600 hover:bg-rose-50"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    handleSyncPayStatus(order.order_no);
+                                    handleRefundOrder(order.order_no);
                                   }}
                                 >
-                                  同步状态
+                                  申请退款
                                 </Button>
-                              </>
-                            )}
-                            {(order.status === 1 || order.status === 2) && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="ml-2 text-xs h-6 border-rose-300 text-rose-600 hover:bg-rose-50"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleRefundOrder(order.order_no);
-                                }}
-                              >
-                                申请退款
-                              </Button>
-                            )}
-                            {order.status === 3 && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="ml-2 text-xs h-6 border-green-500 text-green-600 hover:bg-green-50"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleConfirmReceive(order.order_no);
-                                }}
-                              >
-                                确认收货
-                              </Button>
-                            )}
-                          </TableCell>
-                          <TableCell className="text-gray-500">{order.create_time?.split(' ')[0] || '-'}</TableCell>
-                          <TableCell className="pr-6 text-right text-gray-500">
-                            {order.items?.length || 0} 件商品
+                              )}
+                              {order.status === 3 && (
+                                <Button
+                                  size="sm"
+                                  className="h-7 px-2.5 text-xs rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleConfirmReceive(order.order_no);
+                                  }}
+                                >
+                                  确认收货
+                                </Button>
+                              )}
+                              <span className="text-xs text-slate-400 inline-flex items-center ml-1">
+                                详情
+                                <ChevronRight className="h-3.5 w-3.5" />
+                              </span>
+                            </div>
                           </TableCell>
                         </TableRow>
                       ))
@@ -1105,56 +1037,243 @@ const UserDashboard = ({ onBack }: UserDashboardProps) => {
             </Card>
           </div>
 
-          <div ref={addressRef}>
-            <Card className="border-0 bg-white/90 backdrop-blur shadow-xl">
-              <CardHeader className="flex-row items-start justify-between gap-2">
-                <div>
-                  <CardTitle className="flex items-center gap-2 text-gray-900">
-                    <MapPin className="h-5 w-5 text-rose-500" />
-                    收货地址
-                  </CardTitle>
-                  <CardDescription>常用地址，支持工地/公司/家庭快速切换</CardDescription>
-                </div>
-                <Button size="sm" onClick={openAddAddress}>
-                  添加
-                </Button>
-              </CardHeader>
-              <CardContent className="grid md:grid-cols-1 gap-4">
-                {addresses.map((address, idx) => (
-                  <div
-                    key={`${address.detail}-${idx}`}
-                    className="rounded-2xl border border-gray-100 p-4 space-y-3 bg-gradient-to-br from-gray-50 via-white to-gray-50 hover:shadow"
+          {/* 右侧：优惠券/积分合一卡片 + 收货地址 */}
+          <div className="lg:col-span-4 space-y-4">
+            {/* 优惠券 & 积分紧凑 Tab 卡片 */}
+            <Card className="border border-stone-200/80 bg-white shadow-sm rounded-2xl overflow-hidden">
+              <div className="px-4 py-2.5 border-b border-stone-100 flex items-center justify-between gap-2">
+                <div className="inline-flex rounded-full bg-stone-100 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setAssetTab("coupon")}
+                    className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+                      assetTab === "coupon"
+                        ? "bg-white text-slate-900 shadow-sm"
+                        : "text-slate-500 hover:text-slate-800"
+                    }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <Badge
-                        variant="outline"
-                        className="bg-white text-gray-700 border-gray-200"
+                    优惠券 ({coupons.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAssetTab("points")}
+                    className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+                      assetTab === "points"
+                        ? "bg-white text-slate-900 shadow-sm"
+                        : "text-slate-500 hover:text-slate-800"
+                    }`}
+                  >
+                    积分 ({pointsOverview.balance})
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDetailDialog(assetTab)}
+                  className="text-xs text-slate-500 hover:text-slate-900 inline-flex items-center"
+                >
+                  全部
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <CardContent className="p-4">
+                {assetTab === "coupon" ? (
+                  coupons.length === 0 ? (
+                    <div className="flex items-center justify-between rounded-xl border border-dashed border-stone-200 bg-stone-50/60 px-3.5 py-4">
+                      <div>
+                        <p className="text-sm font-medium text-slate-700">暂无优惠券</p>
+                        <p className="text-xs text-slate-400 mt-0.5">新用户可前往领券中心领取</p>
+                      </div>
+                      <Button
+                        size="sm"
+                        className="h-7 rounded-full bg-amber-600 hover:bg-amber-700 text-white text-xs px-3"
+                        onClick={() => setCouponCenterOpen(true)}
                       >
-                        {address.label}
-                      </Badge>
-                      {address.isDefault && (
-                        <Badge className="bg-emerald-100 text-emerald-700 border-none">
-                          默认
-                        </Badge>
+                        去领券
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {coupons.slice(0, 3).map((coupon, idx) => (
+                        <div
+                          key={`${coupon.title}-${idx}`}
+                          className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-3 ${
+                            coupon.status === "warning"
+                              ? "border-amber-200 bg-amber-50/50"
+                              : coupon.status === "disabled"
+                                ? "border-stone-200 bg-stone-50 opacity-70"
+                                : "border-stone-200/80 bg-stone-50/40"
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-sm font-semibold text-slate-900 truncate">
+                                {coupon.title}
+                              </span>
+                              <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-stone-200 bg-white text-slate-600 shrink-0">
+                                {coupon.tag}
+                              </Badge>
+                            </div>
+                            <p className="text-xs text-slate-500 mt-0.5 truncate">
+                              {coupon.desc} · {coupon.expire}
+                            </p>
+                          </div>
+                          {onBack && coupon.status !== "disabled" && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 px-2 text-xs text-amber-700 hover:bg-amber-100/70 shrink-0"
+                              onClick={onBack}
+                            >
+                              去使用
+                            </Button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )
+                ) : (
+                  <div className="space-y-3">
+                    <div className="rounded-xl bg-stone-50 border border-stone-200/70 p-3.5">
+                      <div className="flex items-baseline justify-between">
+                        <div>
+                          <p className="text-[11px] text-slate-500">当前可用积分</p>
+                          <p className="text-2xl font-bold text-slate-900 tabular-nums">
+                            {pointsOverview.balance.toLocaleString()}
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-[11px] text-slate-500">可抵扣</p>
+                          <p className="text-base font-semibold text-amber-700 tabular-nums">
+                            ¥{(pointsOverview.balance / 10).toFixed(0)}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="mt-2.5 space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px] text-slate-500">
+                          <span>累计获取 {pointsOverview.total_earned.toLocaleString()}</span>
+                          <span>累计消耗 {pointsOverview.total_spent.toLocaleString()}</span>
+                        </div>
+                        <Progress
+                          className="h-1.5"
+                          value={
+                            pointsOverview.total_earned > 0
+                              ? (pointsOverview.balance / pointsOverview.total_earned) * 100
+                              : 0
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      {pointsLogs.slice(0, 3).map((log) => (
+                        <div
+                          key={log.id}
+                          className="flex items-center justify-between rounded-lg border border-stone-100 px-3 py-2 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-medium text-slate-800 truncate">
+                              {log.remark || getSourceTypeName(log.source_type)}
+                            </p>
+                            <p className="text-[11px] text-slate-400">
+                              {log.create_time?.split(" ")[0]} · 余额 {log.balance_after}
+                            </p>
+                          </div>
+                          <span
+                            className={`font-semibold tabular-nums shrink-0 ml-2 ${
+                              log.change_amount >= 0 ? "text-emerald-600" : "text-rose-500"
+                            }`}
+                          >
+                            {log.change_amount >= 0 ? `+${log.change_amount}` : log.change_amount}
+                          </span>
+                        </div>
+                      ))}
+                      {pointsLogs.length === 0 && (
+                        <p className="text-center text-xs text-slate-400 py-2">暂无积分变动记录</p>
                       )}
                     </div>
-                    <div className="space-y-1">
-                      <p className="text-gray-900 font-semibold">{address.name}</p>
-                      <p className="text-sm text-gray-600">{address.phone}</p>
-                      <p className="text-sm text-gray-700">{address.detail}</p>
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-indigo-700 hover:text-indigo-900"
-                      onClick={() => openEditAddress(address, idx)}
-                    >
-                      修改
-                    </Button>
                   </div>
-                ))}
+                )}
               </CardContent>
             </Card>
+
+            {/* 收货地址 */}
+            <div ref={addressRef}>
+              <Card className="border border-stone-200/80 bg-white shadow-sm rounded-2xl overflow-hidden">
+                <CardHeader className="px-4 py-3 border-b border-stone-100 flex-row items-center justify-between space-y-0">
+                  <div className="flex items-center gap-2">
+                    <MapPin className="h-4 w-4 text-slate-700" />
+                    <CardTitle className="text-sm font-semibold text-slate-900">收货地址</CardTitle>
+                    <span className="text-xs text-slate-400">({addresses.length})</span>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 rounded-full border-stone-200 text-xs px-2.5"
+                    onClick={openAddAddress}
+                  >
+                    <Plus className="h-3.5 w-3.5 mr-0.5" />
+                    新增
+                  </Button>
+                </CardHeader>
+                <CardContent className="p-4">
+                  {addresses.length === 0 ? (
+                    <div className="flex items-center justify-between rounded-xl border border-dashed border-stone-200 bg-stone-50/60 px-3.5 py-4">
+                      <div>
+                        <p className="text-sm font-medium text-slate-700">暂无收货地址</p>
+                        <p className="text-xs text-slate-400 mt-0.5">支持工地 / 公司 / 家庭地址</p>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 rounded-full text-xs border-stone-300"
+                        onClick={openAddAddress}
+                      >
+                        添加地址
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {addresses.map((address, idx) => (
+                        <div
+                          key={`${address.detail}-${idx}`}
+                          className="rounded-xl border border-stone-200/80 bg-stone-50/40 px-3.5 py-3 space-y-1.5 hover:bg-stone-50 transition-colors"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="text-sm font-semibold text-slate-900 truncate">
+                                {address.name}
+                              </span>
+                              <span className="text-xs text-slate-500">{address.phone}</span>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-white border-stone-200 text-slate-600">
+                                {address.label}
+                              </Badge>
+                              {address.isDefault && (
+                                <Badge className="text-[10px] px-1.5 py-0 bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-none">
+                                  默认
+                                </Badge>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex items-end justify-between gap-2">
+                            <p className="text-xs text-slate-600 leading-relaxed">{address.detail}</p>
+                            <button
+                              type="button"
+                              className="text-xs text-blue-600 hover:text-blue-700 shrink-0"
+                              onClick={() => openEditAddress(address, idx)}
+                            >
+                              修改
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
           </div>
         </div>
       </div>
@@ -1162,8 +1281,8 @@ const UserDashboard = ({ onBack }: UserDashboardProps) => {
       <Dialog open={detailDialog === "points"} onOpenChange={(open) => setDetailDialog(open ? "points" : null)} modal={false}>
         <DialogContent className="sm:max-w-lg bg-white/95 backdrop-blur">
           <DialogHeader>
-            <DialogTitle>积分详情</DialogTitle>
-            <DialogDescription>SQL 日志表：loyalty_points_account / loyalty_points_log</DialogDescription>
+            <DialogTitle>会员等级与积分明细</DialogTitle>
+            <DialogDescription>按累计获取积分自动升级，消费积分不降级</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <div className="rounded-2xl border border-indigo-100 bg-indigo-50/80 p-4">
@@ -1244,8 +1363,8 @@ const UserDashboard = ({ onBack }: UserDashboardProps) => {
       <Dialog open={detailDialog === "coupon"} onOpenChange={(open) => setDetailDialog(open ? "coupon" : null)} modal={false}>
         <DialogContent className="sm:max-w-lg bg-white/95 backdrop-blur">
           <DialogHeader>
-            <DialogTitle>优惠券详情</DialogTitle>
-            <DialogDescription>SQL 日志表：coupon_template / customer_coupon</DialogDescription>
+            <DialogTitle>我的优惠券</DialogTitle>
+            <DialogDescription>查看可用与历史优惠券</DialogDescription>
           </DialogHeader>
           <div className="flex gap-2 mb-3">
             {[
@@ -1293,8 +1412,8 @@ const UserDashboard = ({ onBack }: UserDashboardProps) => {
       <Dialog open={addressDialogOpen} onOpenChange={setAddressDialogOpen} modal={false}>
         <DialogContent className="sm:max-w-lg bg-white/95 backdrop-blur">
           <DialogHeader>
-            <DialogTitle>{editingIndex === null ? "添加地址" : "修改地址"}</DialogTitle>
-            <DialogDescription>收货地址表：customer_address</DialogDescription>
+            <DialogTitle>{editingIndex === null ? "添加收货地址" : "修改收货地址"}</DialogTitle>
+            <DialogDescription>下单时可快速选择常用工地、公司或家庭地址</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">

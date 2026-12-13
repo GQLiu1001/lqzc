@@ -13,8 +13,10 @@ target/
 .springBeans
 .sts4-cache
 
-### IntelliJ IDEA ###
+### IntelliJ IDEA / OpenIDEA ###
 .idea/
+.openidea/
+.claude/
 *.iws
 *.iml
 *.ipr
@@ -41,7 +43,6 @@ node_modules/
 # 打包 / 构建产物（Vite / React / Vue 等）
 dist/
 dist-ssr/
-build/
 
 # Vite / Webpack / Parcel 等缓存
 .vite/

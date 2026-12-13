@@ -36,12 +36,15 @@ body {
   min-height: 100vh;
 }
 
-/* 防止弹窗打开时 body 右侧出现滚动条补偿空白 */
+/* 防止 Radix Dialog / react-remove-scroll 锁滚动时在 body 右侧加补偿边距挤偏页面 */
 :root,
 body {
   --removed-scrollbar-size: 0px !important;
+  --removed-body-scroll-bar-size: 0px !important;
 }
-body[data-scroll-lock] {
+html body[data-scroll-locked],
+html body[data-scroll-lock] {
+  margin-right: 0 !important;
   padding-right: 0 !important;
 }
 

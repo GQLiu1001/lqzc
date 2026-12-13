@@ -329,6 +329,7 @@ export interface RouteResp {
 export interface DispatchOrderItem {
   id: number;
   order_no: string;
+  customer_phone?: string;
   driver_id?: number;
   delivery_address: string;
   delivery_fee: number;

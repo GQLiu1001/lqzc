@@ -72,13 +72,12 @@ const filteredSelections = computed(() => {
 const filteredDeliveries = computed(() => {
   const kw = keyword.value.trim().toLowerCase();
   return deliveryRows.value.filter((r) => {
-    const matchStatus = statusFilter.value == null || r.dispatch_status === statusFilter.value;
     const matchKw =
       !kw ||
       r.order_no?.toLowerCase().includes(kw) ||
       r.customer_phone?.includes(kw) ||
       r.delivery_address?.toLowerCase().includes(kw);
-    return matchStatus && matchKw;
+    return matchKw;
   });
 });
 
@@ -115,7 +114,11 @@ const loadData = async () => {
       const targetStatus = statusFilter.value ?? 1;
       const res: any = await getAvailableOrders(targetStatus, pagination.current, pagination.size);
       const body = res.data;
-      deliveryRows.value = body?.data?.records || [];
+      const rawRecords: DispatchOrderItem[] = body?.data?.records || [];
+      deliveryRows.value = rawRecords.map((r) => ({
+        ...r,
+        dispatch_status: r.dispatch_status ?? targetStatus
+      }));
       pagination.total = body?.data?.total || 0;
     } else {
       const res: any = await getAllDrivers({
