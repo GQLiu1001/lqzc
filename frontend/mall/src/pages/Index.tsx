@@ -1,743 +1,748 @@
-import { useState, useEffect } from "react";
-import { Search, Filter, ShoppingCart, Phone, MapPin, Loader2, Plus, Minus, Settings, UserRound } from "lucide-react";
+import { useState, useEffect, useMemo } from "react";
+import {
+  Search,
+  ShoppingCart,
+  Phone,
+  MapPin,
+  Loader2,
+  Plus,
+  Minus,
+  Settings,
+  UserRound,
+  Ticket,
+  X,
+  Sparkles,
+  ShieldCheck,
+  Truck,
+  PackageCheck,
+  ArrowUpDown
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { PurchaseDialog } from "@/components/PurchaseDialog";
 import { CartDialog } from "@/components/CartDialog";
 import { CartDropdown } from "@/components/CartDropdown";
+import { CouponCenter } from "@/components/CouponCenter";
 import { Toaster } from "@/components/ui/toaster";
 import AIAssistant from "@/components/AIAssistant";
+import UserDashboard from "@/components/UserDashboard";
 import { useToast } from "@/hooks/use-toast";
 import { mallApi, cartApi, Product, surfaceMap, categoryMap, isLoggedIn } from "@/lib/api";
-import UserDashboard from "@/components/UserDashboard";
+
+type SortMode = "default" | "price-asc" | "price-desc" | "stock-desc";
+
+const BACKGROUND_IMAGES = [
+  "https://pub-061d1fd03ea74e68849f186c401fde40.r2.dev/unnamed3.png",
+  "https://pub-061d1fd03ea74e68849f186c401fde40.r2.dev/unnamed2.png",
+  "https://pub-061d1fd03ea74e68849f186c401fde40.r2.dev/unnamed1.png",
+  "https://pub-061d1fd03ea74e68849f186c401fde40.r2.dev/unnamed4.png",
+  "https://pub-061d1fd03ea74e68849f186c401fde40.r2.dev/unnamed5.png",
+  "https://pub-061d1fd03ea74e68849f186c401fde40.r2.dev/unnamed6.png"
+];
+
+const CATEGORIES = ["全部", "墙砖", "地砖", "胶", "洁具"];
+const SURFACE_TYPES = ["全部", "抛光", "哑光", "釉面", "通体大理石", "微晶石", "岩板"];
+const FALLBACK_IMG =
+  "https://images.unsplash.com/photo-1615971677499-5467cbab01c2?w=600&h=450&fit=crop";
 
 const Index = () => {
   const [selectedCategory, setSelectedCategory] = useState("全部");
   const [selectedSurface, setSelectedSurface] = useState("全部");
+  const [sortMode, setSortMode] = useState<SortMode>("default");
   const [searchTerm, setSearchTerm] = useState("");
   const [purchaseDialogOpen, setPurchaseDialogOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [cartDialogOpen, setCartDialogOpen] = useState(false);
+  const [couponOpen, setCouponOpen] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [total, setTotal] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
-  const [productQuantities, setProductQuantities] = useState<{ [key: string]: number }>({}); // 每个商品的数量
-  const [addingToCart, setAddingToCart] = useState<string | null>(null); // 正在添加到购物车的商品
-  const [cartItems, setCartItems] = useState<{ [key: string]: number }>({}); // 购物车中的商品数量
-  const [currentBgImage, setCurrentBgImage] = useState(0); // 当前背景图片索引
-  const [isSearchExpanded, setIsSearchExpanded] = useState(false); // 搜索区域是否展开
+  const [productQuantities, setProductQuantities] = useState<Record<string, number>>({});
+  const [addingToCart, setAddingToCart] = useState<string | null>(null);
+  const [cartItems, setCartItems] = useState<Record<string, number>>({});
+  const [currentBgImage, setCurrentBgImage] = useState(0);
   const [activeSection, setActiveSection] = useState<"mall" | "user">("mall");
   const pageSize = 12;
-  
+
   const { toast } = useToast();
 
-  // 背景图片URL数组
-  const backgroundImages = [
-    'https://pub-061d1fd03ea74e68849f186c401fde40.r2.dev/unnamed3.png',
-    'https://pub-061d1fd03ea74e68849f186c401fde40.r2.dev/unnamed2.png',
-    'https://pub-061d1fd03ea74e68849f186c401fde40.r2.dev/unnamed1.png',
-    'https://pub-061d1fd03ea74e68849f186c401fde40.r2.dev/unnamed4.png',
-    'https://pub-061d1fd03ea74e68849f186c401fde40.r2.dev/unnamed5.png',
-    'https://pub-061d1fd03ea74e68849f186c401fde40.r2.dev/unnamed6.png'
-  ];
-
-  const categories = [
-    "全部", "墙砖", "地砖", "胶", "洁具"
-  ];
-
-  const surfaceTypes = [
-    "全部", "抛光", "哑光", "釉面", "通体大理石", "微晶石", "岩板"
-  ];
-
-  // 获取购物车数据（需要登录）
   const fetchCartItems = async () => {
-    // 未登录时不获取购物车
     if (!isLoggedIn()) {
       setCartItems({});
       return;
     }
-    
     try {
       const cartData = await cartApi.getCart();
-      const cartMap: { [key: string]: number } = {};
-      
-      // 安全处理购物车数据，防止null或undefined
-      if (cartData && Array.isArray(cartData)) {
-        cartData.forEach(item => {
-          if (item && item.model && typeof item.amount === 'number') {
+      const cartMap: Record<string, number> = {};
+      if (Array.isArray(cartData)) {
+        cartData.forEach((item) => {
+          if (item && item.model && typeof item.amount === "number") {
             cartMap[item.model] = item.amount;
           }
         });
       }
-      
       setCartItems(cartMap);
     } catch (error) {
-      console.error('获取购物车失败:', error);
-      // 静默失败，不显示错误提示，设置空购物车
+      console.error("获取购物车失败:", error);
       setCartItems({});
     }
   };
 
-  // 获取商品列表
-  const fetchProducts = async () => {
+  const fetchProducts = async (page = currentPage) => {
     try {
       setLoading(true);
       const response = await mallApi.getProductList({
-        current: currentPage,
+        current: page,
         size: pageSize,
         category: selectedCategory,
         surface: selectedSurface
       });
-      
-      if (currentPage === 1) {
-        // 第一页，直接设置
-        setProducts(response.records);
+
+      if (page === 1) {
+        setProducts(response.records || []);
       } else {
-        // 加载更多，去重后追加
-        setProducts(prev => {
-          const existingModels = new Set(prev.map(p => p.model));
-          const newProducts = response.records.filter(p => !existingModels.has(p.model));
-          return [...prev, ...newProducts];
+        setProducts((prev) => {
+          const existing = new Set(prev.map((p) => p.model));
+          const appended = (response.records || []).filter((p) => !existing.has(p.model));
+          return [...prev, ...appended];
         });
       }
-      
-      setTotal(response.total);
-      
-      // 同时获取购物车数据
+      setTotal(response.total || 0);
       await fetchCartItems();
     } catch (error) {
-      console.error('获取商品列表失败:', error);
+      console.error("获取商品列表失败:", error);
       toast({
         title: "获取商品列表失败",
         description: error instanceof Error ? error.message : "请稍后重试",
-        variant: "destructive",
+        variant: "destructive"
       });
     } finally {
       setLoading(false);
     }
   };
 
-  // 监听筛选条件变化
+  // 筛选条件变化时拉取第 1 页（同时承担首次挂载拉取，避免双重请求）
   useEffect(() => {
-    setCurrentPage(1); // 重置页码
-    fetchProducts();
+    setCurrentPage(1);
+    fetchProducts(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCategory, selectedSurface]);
 
-  // 监听页码变化
+  // 加载更多分页
   useEffect(() => {
-    if (currentPage !== 1) {
-      fetchProducts();
+    if (currentPage > 1) {
+      fetchProducts(currentPage);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentPage]);
 
-  // 初始加载
-  useEffect(() => {
-    fetchProducts();
-  }, []);
-
-  // 背景图片自动轮播
+  // Hero 背景柔和轮播
   useEffect(() => {
     const interval = setInterval(() => {
-      setCurrentBgImage(prev => (prev + 1) % backgroundImages.length);
-    }, 3000); // 每3秒切换一次
-
+      setCurrentBgImage((prev) => (prev + 1) % BACKGROUND_IMAGES.length);
+    }, 5000);
     return () => clearInterval(interval);
-  }, [backgroundImages.length]);
+  }, []);
 
-  // 本地搜索过滤（在API结果基础上进行文本搜索）
-  const filteredProducts = products.filter(product => {
-    if (!searchTerm) return true;
-    
-    const searchLower = searchTerm.toLowerCase();
-    const model = product.model || '';
-    const manufacturer = product.manufacturer || '';
-    const specification = product.specification || '';
-    
-    return model.toLowerCase().includes(searchLower) ||
-           manufacturer.toLowerCase().includes(searchLower) ||
-           specification.toLowerCase().includes(searchLower);
-  });
+  const displayedProducts = useMemo(() => {
+    const kw = searchTerm.trim().toLowerCase();
+    const list = kw
+      ? products.filter(
+          (p) =>
+            (p.model || "").toLowerCase().includes(kw) ||
+            (p.manufacturer || "").toLowerCase().includes(kw) ||
+            (p.specification || "").toLowerCase().includes(kw)
+        )
+      : [...products];
 
-  const handlePurchase = (product: Product) => {
-    setSelectedProduct(product);
-    setPurchaseDialogOpen(true);
-  };
+    if (sortMode === "price-asc") {
+      list.sort((a, b) => Number(a.selling_price || 0) - Number(b.selling_price || 0));
+    } else if (sortMode === "price-desc") {
+      list.sort((a, b) => Number(b.selling_price || 0) - Number(a.selling_price || 0));
+    } else if (sortMode === "stock-desc") {
+      list.sort((a, b) => Number(b.total_amount || 0) - Number(a.total_amount || 0));
+    }
+    return list;
+  }, [products, searchTerm, sortMode]);
 
-  // 获取表面处理显示文本
-  const getSurfaceDisplay = (surface: number) => {
-    return surfaceMap[surface] || '未知';
-  };
-
-  // 获取分类显示文本
-  const getCategoryDisplay = (category: number) => {
-    return categoryMap[category] || '未知';
-  };
-
-  // 获取商品单位
   const getProductUnit = (category: number) => {
     switch (category) {
-      case 1: // 墙砖
-      case 2: // 地砖
-        return '每片';
-      case 3: // 胶
-        return '每桶';
-      case 4: // 洁具
-        return '每个';
+      case 1:
+      case 2:
+        return "片";
+      case 3:
+        return "桶";
+      case 4:
+        return "个";
       default:
-        return '每片';
+        return "片";
     }
   };
 
-  // 获取规格显示（胶类商品显示"-"）
-  const getSpecificationDisplay = (category: number, specification: string) => {
-    return category === 3 ? '-' : specification;
+  const getProductQuantity = (model: string) => {
+    if (productQuantities[model]) return productQuantities[model];
+    if (cartItems[model]) return cartItems[model];
+    return 1;
   };
 
-  // 获取表面处理显示（胶和洁具显示"-"）
-  const getSurfaceDisplayForProduct = (category: number, surface: number) => {
-    if (category === 3 || category === 4) {
-      return '-';
+  const isInCart = (model: string) => (cartItems[model] || 0) > 0;
+
+  const setProductQuantity = (model: string, quantity: number, maxStock?: number) => {
+    let safe = Math.max(1, Math.min(9999, quantity));
+    if (maxStock && maxStock > 0) {
+      safe = Math.min(safe, maxStock);
     }
-    return surface ? getSurfaceDisplay(surface) : '-';
+    setProductQuantities((prev) => ({ ...prev, [model]: safe }));
+  };
+
+  const handleCategoryChange = (category: string) => {
+    setSelectedCategory(category);
+    if (category === "胶" || category === "洁具" || category === "全部") {
+      setSelectedSurface("全部");
+    }
   };
 
   const switchToMall = () => {
     setActiveSection("mall");
-    window.scrollTo({
-      top: 0,
-      behavior: 'smooth'
-    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const openUserCenter = () => {
     setActiveSection("user");
-    setIsSearchExpanded(false);
-    window.scrollTo({
-      top: 0,
-      behavior: 'smooth'
-    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // 加载更多产品
-  const loadMore = () => {
-    setCurrentPage(prev => prev + 1);
+  const scrollToCatalog = () => {
+    const el = document.getElementById("catalog");
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  // 获取商品数量
-  const getProductQuantity = (model: string) => {
-    // 如果用户有输入数量，优先显示用户输入的数量
-    if (productQuantities[model]) {
-      return productQuantities[model];
-    }
-    // 如果商品在购物车中且用户没有输入，显示购物车中的数量
-    if (cartItems[model]) {
-      return cartItems[model];
-    }
-    // 默认为1
-    return 1;
-  };
-
-  // 检查商品是否在购物车中
-  const isInCart = (model: string) => {
-    return cartItems[model] > 0;
-  };
-
-  // 设置商品数量（只更新本地状态，不直接调用API）
-  const setProductQuantity = (model: string, quantity: number) => {
-    if (quantity < 1) quantity = 1;
-    if (quantity > 9999) quantity = 9999;
-    
-    // 只更新本地状态，不直接调用API
-    setProductQuantities(prev => ({
-      ...prev,
-      [model]: quantity
-    }));
-  };
-
-  // 滚动到联系我们部分
-  const scrollToContact = () => {
-    const contactSection = document.getElementById('contact');
-    if (contactSection) {
-      contactSection.scrollIntoView({ 
-        behavior: 'smooth',
-        block: 'start'
-      });
-    }
-  };
-
-  // 滚动到页面顶部并展开搜索
-  const handleSearchClick = () => {
-    const willExpand = !isSearchExpanded;
-    setActiveSection("mall");
-    // 无论展开还是收起，都清空搜索条件
-    setSearchTerm('');
-    setIsSearchExpanded(willExpand);
-    if (willExpand) {
-      // 如果是展开搜索，滚动到页面顶部
-      window.scrollTo({
-        top: 0,
-        behavior: 'smooth'
-      });
-    }
-  };
-
-  // 添加到购物车或更新数量（需要登录）
   const addToCart = async (product: Product) => {
-    // 检查是否登录
     if (!isLoggedIn()) {
       toast({
         title: "请先登录",
-        description: "登录后即可使用购物车功能",
-        variant: "destructive",
+        description: "登录后即可加入购物车与领券下单",
+        variant: "destructive"
       });
-      setActiveSection("user"); // 跳转到用户中心登录
+      setActiveSection("user");
       return;
     }
-    
+
     const quantity = getProductQuantity(product.model);
     const inCart = isInCart(product.model);
-    
+
     try {
       setAddingToCart(product.model);
-      await cartApi.changeCart({
-        model: product.model,
-        amount: quantity
-      });
-      
-      // 更新本地购物车状态
-      setCartItems(prev => ({
-        ...prev,
-        [product.model]: quantity
-      }));
-      
+      await cartApi.changeCart({ model: product.model, amount: quantity });
+      setCartItems((prev) => ({ ...prev, [product.model]: quantity }));
       toast({
-        title: inCart ? "数量已更新" : "已添加到购物车",
-        description: `${product.model} × ${quantity}`,
+        title: inCart ? "购物车数量已更新" : "已加入购物车",
+        description: `${product.model} × ${quantity} ${getProductUnit(product.category)}`
       });
-      
-      // 清除用户的本地输入，让界面显示购物车中的实际数量
-      setProductQuantities(prev => {
-        const newState = { ...prev };
-        delete newState[product.model]; // 删除本地输入，让界面显示购物车数量
-        return newState;
+      setProductQuantities((prev) => {
+        const next = { ...prev };
+        delete next[product.model];
+        return next;
       });
     } catch (error) {
-      console.error(inCart ? '更新购物车失败:' : '添加购物车失败:', error);
       toast({
-        title: inCart ? "更新失败" : "添加购物车失败",
+        title: inCart ? "更新失败" : "加入购物车失败",
         description: error instanceof Error ? error.message : "请稍后重试",
-        variant: "destructive",
+        variant: "destructive"
       });
     } finally {
       setAddingToCart(null);
     }
   };
 
-  // 当选择胶或洁具时，重置表面处理为"全部"
-  const handleCategoryChange = (category: string) => {
-    setSelectedCategory(category);
-    if (category === '胶' || category === '洁具' || category === '全部') {
-      setSelectedSurface('全部');
-    }
-  };
-
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-100 relative w-full">
-      {/* Header */}
-      <header className="fixed top-0 left-0 right-0 z-50 bg-white/30 backdrop-blur-xl border-b border-gray-200/30 shadow-lg w-full">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-2 cursor-pointer" onClick={switchToMall}>
-              <div className="w-8 h-8 bg-gradient-to-r from-blue-500 to-indigo-600 rounded-lg"></div>
-              <h1 className="text-2xl font-bold text-gray-800">陶选</h1>
+    <div className="min-h-screen bg-[#faf9f7] text-slate-900 flex flex-col">
+      {/* 顶部吸顶导航栏 */}
+      <header className="sticky top-0 z-50 h-16 bg-white/90 backdrop-blur-md border-b border-stone-200/80">
+        <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4">
+          {/* 品牌 Logo */}
+          <button
+            type="button"
+            onClick={switchToMall}
+            className="flex items-center gap-2.5 text-left shrink-0 group"
+          >
+            <img
+              src="/favicon.ico"
+              alt="陶选"
+              className="w-9 h-9 rounded-xl object-cover shadow-sm ring-1 ring-black/5"
+            />
+            <div className="leading-tight">
+              <div className="text-lg font-bold tracking-tight text-slate-900 group-hover:text-blue-600 transition-colors">
+                陶选商城
+              </div>
+              <div className="text-[10px] font-medium tracking-widest text-slate-400 uppercase">
+                TAOXUAN CERAMICS
+              </div>
             </div>
-            <nav className="hidden md:flex items-center space-x-8 text-gray-700">
-              <span className="text-xl font-medium text-gray-800">打造您的理想空间</span>
-              {/* 桌面端搜索按钮 */}
-              <Button 
-                variant="ghost" 
-                size="sm"
-                className="hidden lg:flex text-gray-700 hover:bg-gray-100/50 backdrop-blur-sm"
-                onClick={handleSearchClick}
-              >
-                <Search className="h-4 w-4 mr-2" />
-                搜索
-              </Button>
-              {/* 中等屏幕搜索按钮 */}
-              <Button 
-                variant="ghost" 
-                size="sm"
-                className="lg:hidden text-gray-700 hover:bg-gray-100/50 backdrop-blur-sm"
-                onClick={handleSearchClick}
-                title="搜索"
-              >
-                <Search className="h-5 w-5" />
-              </Button>
-            </nav>
-            <div className="flex items-center space-x-3">
-              {/* 移动端搜索按钮 */}
-              <Button 
-                variant="ghost" 
-                size="lg"
-                className="md:hidden text-gray-700 hover:bg-gray-100/50 backdrop-blur-sm h-12 w-12"
-                onClick={handleSearchClick}
-                title="搜索"
-              >
-                <Search className="h-6 w-6" />
-              </Button>
-              
-              {/* 管理后台按钮 */}
-              <Button 
-                variant="ghost" 
-                size="lg"
-                className="text-gray-700 hover:bg-gray-100/50 backdrop-blur-sm h-12 w-12"
-                onClick={() => window.open('/admin/', '_blank')}
-                title="管理后台"
-              >
-                <Settings className="h-6 w-6" />
-              </Button>
+          </button>
 
-              {/* 用户中心入口 */}
-              <Button 
-                variant="ghost" 
-                size="lg"
-                className={`h-12 w-12 backdrop-blur-sm border transition-colors ${
-                  activeSection === 'user'
-                    ? 'bg-blue-50 border-blue-100 text-blue-700 hover:bg-blue-100/70'
-                    : 'text-gray-700 hover:bg-gray-100/50 border-transparent'
-                }`}
-                onClick={openUserCenter}
-                title="用户中心"
-              >
-                <UserRound className="h-6 w-6" />
-              </Button>
-              
-              <Button 
-                variant="ghost" 
-                size="lg"
-                className="text-gray-700 hover:bg-gray-100/50 backdrop-blur-sm h-12 w-12"
-                onClick={scrollToContact}
-                title="联系我们"
-              >
-                <Phone className="h-7 w-7" />
-              </Button>
-              <CartDropdown 
-                onOrderClick={() => setCartDialogOpen(true)} 
-                cartItems={cartItems}
-                onCartChange={fetchCartItems}
+          {/* 常驻搜索栏（桌面端） */}
+          {activeSection === "mall" && (
+            <div className="hidden md:flex flex-1 max-w-md relative">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+              <Input
+                type="text"
+                placeholder="搜索瓷砖型号、品牌厂商或规格（如 800x800）"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-10 pr-9 h-9 rounded-full bg-stone-100/80 border-stone-200/80 text-sm focus-visible:bg-white focus-visible:ring-blue-500/30"
               />
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm("")}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
+          )}
+
+          {/* 右侧操作组 */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setCouponOpen(true)}
+              className="h-9 rounded-full border-amber-200 bg-amber-50/80 text-amber-700 hover:bg-amber-100 hover:text-amber-800 gap-1.5 px-3"
+            >
+              <Ticket className="h-4 w-4" />
+              <span className="hidden sm:inline font-medium">领券中心</span>
+            </Button>
+
+            <Button
+              variant={activeSection === "user" ? "default" : "ghost"}
+              size="sm"
+              onClick={openUserCenter}
+              className={`h-9 rounded-full gap-1.5 px-3 ${
+                activeSection === "user"
+                  ? "bg-slate-900 text-white hover:bg-slate-800"
+                  : "text-slate-700 hover:bg-stone-100"
+              }`}
+            >
+              <UserRound className="h-4 w-4" />
+              <span className="hidden sm:inline font-medium">
+                {isLoggedIn() ? "个人中心" : "登录"}
+              </span>
+            </Button>
+
+            <CartDropdown
+              onOrderClick={() => setCartDialogOpen(true)}
+              cartItems={cartItems}
+              onCartChange={fetchCartItems}
+            />
+
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9 rounded-full text-slate-500 hover:text-slate-900 hover:bg-stone-100"
+              onClick={() => window.open("/admin/", "_blank")}
+              title="管理后台"
+            >
+              <Settings className="h-4 w-4" />
+            </Button>
           </div>
         </div>
       </header>
 
-      {activeSection === 'mall' ? (
-        <>
-          {/* Hero Section */}
-          <section className="hero-section relative mx-auto px-4 py-40 text-center overflow-hidden min-h-[600px]">
-            {/* 背景图片层叠 */}
-            {backgroundImages.map((image, index) => (
-              <div
-                key={index}
-                className={`absolute inset-0 bg-cover bg-center bg-no-repeat transition-opacity duration-1000 ${
-                  index === currentBgImage ? 'opacity-100' : 'opacity-0'
-                }`}
-                style={{
-                  backgroundImage: `url(${image})`,
-                }}
-              />
-            ))}
-            
-            {/* 遮罩层 */}
-            <div className="absolute inset-0 bg-white/50" />
-            
-            {/* 内容层 */}
-            <div className="relative z-10 container mx-auto">
-              {/* 搜索区域 - 根据状态显示/隐藏 */}
-              {isSearchExpanded && (
-                <div className="max-w-2xl mx-auto bg-white/30 backdrop-blur-xl rounded-2xl p-8 border border-gray-200/50 shadow-xl transform transition-all duration-300 ease-in-out">
-                  <p className="text-xl text-gray-800 mb-6 font-bold drop-shadow-lg text-center">
-                    专业瓷砖供应商，为您提供高品质的地板砖、墙面砖等产品
-                  </p>
-                  
-                  {/* Search Bar */}
-                  <div className="flex items-center space-x-4">
-                    <div className="flex-1 relative">
-                      <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-5 w-5" />
-                      <Input
-                        type="text"
-                        placeholder="搜索产品型号、制造商或规格..."
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        className="pl-10 bg-white/60 border-gray-200 text-gray-800 placeholder:text-gray-400 focus:bg-white/80 backdrop-blur-sm"
-                      />
-                    </div>
-                    <Button className="bg-blue-600 text-white hover:bg-blue-700">
-                      <Filter className="h-4 w-4 mr-2" />
-                      筛选
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </div>
-            
-            {/* 轮播指示器 */}
-            <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 flex space-x-2 z-20">
-              {backgroundImages.map((_, index) => (
-                <button
-                  key={index}
-                  className={`w-3 h-3 rounded-full transition-all ${
-                    index === currentBgImage ? 'bg-blue-600' : 'bg-white/50'
+      {activeSection === "mall" ? (
+        <main className="flex-1">
+          {/* 紧凑质感 Hero 横幅 */}
+          <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-5 pb-4">
+            <div className="hero-section relative rounded-2xl overflow-hidden h-[220px] sm:h-[260px] shadow-md ring-1 ring-black/5">
+              {BACKGROUND_IMAGES.map((image, index) => (
+                <div
+                  key={image}
+                  className={`absolute inset-0 bg-cover bg-center transition-opacity duration-1000 ${
+                    index === currentBgImage ? "opacity-100" : "opacity-0"
                   }`}
-                  onClick={() => setCurrentBgImage(index)}
+                  style={{ backgroundImage: `url(${image})` }}
                 />
               ))}
+              <div className="absolute inset-0 bg-gradient-to-r from-slate-950/85 via-slate-900/65 to-slate-900/25" />
+
+              <div className="relative z-10 h-full px-6 sm:px-10 flex flex-col justify-center max-w-2xl">
+                <div className="inline-flex items-center gap-1.5 w-fit px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md text-amber-200 text-xs font-medium mb-3">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>原厂直供 · 多仓现货即时锁定</span>
+                </div>
+                <h1 className="text-2xl sm:text-4xl font-bold text-white tracking-tight leading-tight">
+                  甄选原厂瓷砖，直发您的理想空间
+                </h1>
+                <p className="mt-2 text-xs sm:text-sm text-slate-200/90 max-w-lg leading-relaxed">
+                  覆盖墙砖、地砖、大规格岩板与配套辅材，支持大促限时领券、透明库存与极速专车配送。
+                </p>
+                <div className="mt-4 flex items-center gap-2.5">
+                  <Button
+                    size="sm"
+                    onClick={() => setCouponOpen(true)}
+                    className="rounded-full bg-amber-500 hover:bg-amber-600 text-white px-4 h-9 font-medium shadow-sm"
+                  >
+                    <Ticket className="h-4 w-4 mr-1.5" />
+                    限时领券
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={scrollToCatalog}
+                    className="rounded-full bg-white/90 hover:bg-white text-slate-900 px-4 h-9 font-medium"
+                  >
+                    浏览现货
+                  </Button>
+                </div>
+              </div>
+
+              {/* 右下角卖点提示 + 轮播点 */}
+              <div className="hidden md:flex items-center gap-4 absolute right-6 top-5 z-10 text-xs text-white/85">
+                <span className="inline-flex items-center gap-1">
+                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" /> 原厂质检
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <PackageCheck className="h-3.5 w-3.5 text-sky-400" /> 实时库存
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Truck className="h-3.5 w-3.5 text-amber-400" /> 专车派送
+                </span>
+              </div>
+              <div className="absolute bottom-3.5 right-6 flex items-center gap-1.5 z-10">
+                {BACKGROUND_IMAGES.map((_, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    aria-label={`切换到第 ${idx + 1} 张`}
+                    onClick={() => setCurrentBgImage(idx)}
+                    className={`h-1.5 rounded-full transition-all ${
+                      idx === currentBgImage ? "w-5 bg-white" : "w-1.5 bg-white/45 hover:bg-white/75"
+                    }`}
+                  />
+                ))}
+              </div>
             </div>
           </section>
 
-          {/* Products Section */}
-          <section className="container mx-auto px-4 pb-16">
-            <div className="bg-white/90 backdrop-blur-xl rounded-3xl p-8 shadow-2xl border border-gray-200/50">
-              {/* Categories and Surface Types - 垂直重叠显示 */}
-              <div className="mb-8 space-y-8">
-                {/* 产品分类 */}
-                <div className="text-center">
-                  <h3 className="text-2xl font-bold text-gray-800 mb-6">产品分类</h3>
-                  <div className="flex flex-wrap gap-3 justify-center">
-                    {categories.map((category) => (
-                      <Button
-                        key={category}
-                        variant={selectedCategory === category ? "default" : "outline"}
-                        onClick={() => handleCategoryChange(category)}
-                        className={`rounded-full ${
-                          selectedCategory === category
-                            ? "bg-blue-600 hover:bg-blue-700 text-white"
-                            : "text-gray-600 hover:bg-blue-50 border-gray-200"
-                        }`}
-                      >
-                        {category}
-                      </Button>
-                    ))}
-                  </div>
+          {/* 移动端搜索栏 */}
+          <div className="md:hidden max-w-7xl mx-auto px-4 pb-3">
+            <div className="relative">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+              <Input
+                type="text"
+                placeholder="搜索型号、厂商或规格..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-10 h-9 rounded-full bg-white border-stone-200 text-sm"
+              />
+            </div>
+          </div>
+
+          {/* 筛选 + 商品网格区 */}
+          <section id="catalog" className="max-w-7xl mx-auto px-4 sm:px-6 pb-14">
+            {/* 紧凑筛选工具栏 */}
+            <div className="bg-white rounded-2xl border border-stone-200/80 p-4 mb-5 shadow-xs space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold text-slate-400 mr-1">分类</span>
+                  {CATEGORIES.map((category) => (
+                    <button
+                      key={category}
+                      type="button"
+                      onClick={() => handleCategoryChange(category)}
+                      className={`px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-all ${
+                        selectedCategory === category
+                          ? "bg-slate-900 text-white shadow-xs"
+                          : "bg-stone-100 text-slate-600 hover:bg-stone-200/80 hover:text-slate-900"
+                      }`}
+                    >
+                      {category}
+                    </button>
+                  ))}
                 </div>
 
-                {/* 表面处理 - 只在选择墙砖或地砖时显示 */}
-                {(selectedCategory === '墙砖' || selectedCategory === '地砖') && (
-                  <div className="text-center">
-                    <h3 className="text-2xl font-bold text-gray-800 mb-6">表面处理</h3>
-                    <div className="flex flex-wrap gap-3 justify-center">
-                      {surfaceTypes.map((surface) => (
-                        <Button
-                          key={surface}
-                          variant={selectedSurface === surface ? "default" : "outline"}
-                          onClick={() => setSelectedSurface(surface)}
-                          className={`rounded-full ${
-                            selectedSurface === surface
-                              ? "bg-green-600 hover:bg-green-700 text-white"
-                              : "text-gray-600 hover:bg-green-50 border-gray-200"
-                          }`}
-                        >
-                          {surface}
-                        </Button>
-                      ))}
+                <div className="flex items-center gap-2.5 ml-auto">
+                  <span className="text-xs text-slate-400 tabular-nums">
+                    共 <strong className="text-slate-700">{displayedProducts.length}</strong> 款
+                  </span>
+                  <div className="inline-flex items-center gap-1 rounded-full bg-stone-100 p-0.5 text-xs">
+                    <ArrowUpDown className="h-3.5 w-3.5 text-slate-400 ml-2" />
+                    <select
+                      value={sortMode}
+                      onChange={(e) => setSortMode(e.target.value as SortMode)}
+                      className="bg-transparent text-slate-700 font-medium py-1 pr-2.5 pl-1 outline-none cursor-pointer"
+                    >
+                      <option value="default">综合排序</option>
+                      <option value="price-asc">价格从低到高</option>
+                      <option value="price-desc">价格从高到低</option>
+                      <option value="stock-desc">库存优先</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {(selectedCategory === "墙砖" || selectedCategory === "地砖") && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-stone-100">
+                  <span className="text-xs font-semibold text-slate-400 mr-1">工艺表面</span>
+                  {SURFACE_TYPES.map((surface) => (
+                    <button
+                      key={surface}
+                      type="button"
+                      onClick={() => setSelectedSurface(surface)}
+                      className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${
+                        selectedSurface === surface
+                          ? "bg-blue-600 text-white"
+                          : "bg-stone-50 text-slate-600 border border-stone-200/80 hover:bg-stone-100"
+                      }`}
+                    >
+                      {surface}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* 加载态 */}
+            {loading && products.length === 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+                {Array.from({ length: 8 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="bg-white rounded-2xl border border-stone-200/80 overflow-hidden animate-pulse"
+                  >
+                    <div className="aspect-[4/3] bg-stone-200/70" />
+                    <div className="p-4 space-y-3">
+                      <div className="h-5 bg-stone-200/70 rounded w-2/3" />
+                      <div className="h-4 bg-stone-100 rounded w-1/2" />
+                      <div className="h-9 bg-stone-200/70 rounded-xl w-full" />
                     </div>
                   </div>
+                ))}
+              </div>
+            ) : displayedProducts.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-stone-200/80 py-16 text-center">
+                <p className="text-slate-500 text-sm">没有找到符合条件的商品，试试清空搜索或切换分类</p>
+                {searchTerm && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="mt-3 rounded-full"
+                    onClick={() => setSearchTerm("")}
+                  >
+                    清空搜索词
+                  </Button>
                 )}
               </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+                  {displayedProducts.map((product, index) => {
+                    const outOfStock = (product.total_amount || 0) <= 0;
+                    const lowStock = !outOfStock && (product.total_amount || 0) <= 20;
+                    const unit = getProductUnit(product.category);
+                    const specText = product.category === 3 ? "" : product.specification;
+                    const surfaceText =
+                      product.category === 3 || product.category === 4
+                        ? ""
+                        : surfaceMap[product.surface] || "";
 
-              {/* Loading State */}
-              {loading && (
-                <div className="flex justify-center items-center py-16">
-                  <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
-                  <span className="ml-2 text-gray-600">加载中...</span>
-                </div>
-              )}
-
-              {/* Product Grid */}
-              {!loading && (
-                <>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {filteredProducts.map((product, index) => (
-                      <Card key={`${product.model}-${index}`} className="group hover:shadow-xl transition-all duration-300 hover:-translate-y-2 border-0 shadow-lg bg-white/95 backdrop-blur-sm">
-                        <CardContent className="p-0">
-                          <div className="relative overflow-hidden rounded-t-lg">
-                            <img
-                              src={product.picture || "https://images.unsplash.com/photo-1615971677499-5467cbab01c2?w=400&h=400&fit=crop"}
-                              alt={product.model}
-                              className="w-full h-48 object-cover group-hover:scale-110 transition-transform duration-300"
-                            />
-                            <Badge className="absolute top-3 left-3 bg-blue-600 hover:bg-blue-700 text-white">
-                              {getCategoryDisplay(product.category)}
-                            </Badge>
-                            <Badge className="absolute top-3 right-3 bg-green-600 hover:bg-green-700 text-white">
-                              库存: {product.total_amount}
-                            </Badge>
-                          </div>
-                          <div className="p-6">
-                            <div className="flex items-start justify-between mb-4">
-                              <div className="flex-1">
-                                <h4 className="font-bold text-gray-800 text-xl mb-1 group-hover:text-blue-600 transition-colors">
-                                  {product.model}
-                                </h4>
-                                <p className="text-sm text-gray-600 mb-2">型号</p>
-                              </div>
-                              <div className="text-right">
-                                <div className="text-2xl font-bold text-blue-600">¥{product.selling_price}</div>
-                                <div className="text-sm text-gray-500">{getProductUnit(product.category)}</div>
-                              </div>
-                            </div>
-                            
-                            <div className="space-y-3 mb-4">
-                              <div className="flex items-center justify-between text-sm">
-                                <span className="font-medium text-gray-700">制造厂商:</span>
-                                <span className="text-gray-900 font-medium">{product.manufacturer}</span>
-                              </div>
-                              <div className="flex items-center justify-between text-sm">
-                                <span className="font-medium text-gray-700">规格:</span>
-                                <span className="text-gray-900 font-medium">{getSpecificationDisplay(product.category, product.specification)}</span>
-                              </div>
-                              <div className="flex items-center justify-between text-sm">
-                                <span className="font-medium text-gray-700">表面处理:</span>
-                                <span className="text-gray-900">{getSurfaceDisplayForProduct(product.category, product.surface)}</span>
-                              </div>
-                            </div>
-                            
-                            {/* 数量选择和加入购物车 */}
-                            <div className="flex items-center gap-2">
-                              {/* 数量控制 */}
-                              <div className="flex items-center border rounded-lg bg-gray-50">
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-8 w-8 hover:bg-gray-200"
-                                  onClick={() => setProductQuantity(product.model, getProductQuantity(product.model) - 1)}
-                                >
-                                  <Minus className="h-3 w-3" />
-                                </Button>
-                                
-                                <input
-                                  type="number"
-                                  min="1"
-                                  max="9999"
-                                  value={getProductQuantity(product.model)}
-                                  onChange={(e) => {
-                                    const value = parseInt(e.target.value) || 1;
-                                    setProductQuantity(product.model, value);
-                                  }}
-                                  className="w-16 text-center text-sm font-medium bg-transparent border-none outline-none"
-                                />
-                                
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-8 w-8 hover:bg-gray-200"
-                                  onClick={() => setProductQuantity(product.model, getProductQuantity(product.model) + 1)}
-                                >
-                                  <Plus className="h-3 w-3" />
-                                </Button>
-                              </div>
-                              
-                              {/* 加入购物车/更新按钮 */}
-                              <Button 
-                                className="flex-1 bg-blue-600 hover:bg-blue-700 text-white"
-                                onClick={() => addToCart(product)}
-                                disabled={addingToCart === product.model}
-                              >
-                                {addingToCart === product.model ? (
-                                  <>
-                                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                                    {isInCart(product.model) ? "更新中..." : "添加中..."}
-                                  </>
-                                ) : (
-                                  <>
-                                    <ShoppingCart className="h-4 w-4 mr-2" />
-                                    {isInCart(product.model) ? "更新" : "加入购物车"}
-                                  </>
-                                )}
-                              </Button>
-                            </div>
-                          </div>
-                        </CardContent>
-                      </Card>
-                    ))}
-                  </div>
-
-                  {/* Load More Button */}
-                  {products.length < total && !loading && (
-                    <div className="flex justify-center mt-8">
-                      <Button 
-                        onClick={loadMore}
-                        className="bg-blue-600 hover:bg-blue-700 text-white"
+                    return (
+                      <article
+                        key={`${product.model}-${index}`}
+                        className="group bg-white rounded-2xl border border-stone-200/80 overflow-hidden hover:shadow-lg hover:border-stone-300 transition-all duration-200 flex flex-col"
                       >
-                        加载更多 ({products.length}/{total})
-                      </Button>
-                    </div>
-                  )}
+                        {/* 4:3 商品图 */}
+                        <div className="relative aspect-[4/3] overflow-hidden bg-stone-100">
+                          <img
+                            src={product.picture || FALLBACK_IMG}
+                            alt={product.model}
+                            loading="lazy"
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                          />
+                          <Badge className="absolute top-2.5 left-2.5 bg-slate-900/75 hover:bg-slate-900/85 text-white backdrop-blur-sm border-0 text-[11px] font-medium px-2 py-0.5">
+                            {categoryMap[product.category] || "瓷砖"}
+                          </Badge>
+                          <Badge
+                            className={`absolute top-2.5 right-2.5 border-0 text-[11px] font-medium px-2 py-0.5 backdrop-blur-sm ${
+                              outOfStock
+                                ? "bg-slate-600/85 text-white"
+                                : lowStock
+                                  ? "bg-amber-500/90 text-white"
+                                  : "bg-emerald-600/85 text-white"
+                            }`}
+                          >
+                            {outOfStock ? "已售罄" : `现货 ${product.total_amount} ${unit}`}
+                          </Badge>
+                        </div>
 
-                  {/* No Results */}
-                  {filteredProducts.length === 0 && !loading && (
-                    <div className="text-center py-16">
-                      <p className="text-gray-600 text-lg">没有找到符合条件的产品</p>
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-          </section>
+                        {/* 商品信息与加购 */}
+                        <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                          <div>
+                            <div className="flex items-baseline justify-between gap-2">
+                              <h3
+                                className="font-bold text-slate-900 text-base truncate group-hover:text-blue-600 transition-colors"
+                                title={product.model}
+                              >
+                                {product.model}
+                              </h3>
+                              <div className="shrink-0 text-right tabular-nums">
+                                <span className="text-lg font-bold text-blue-600">
+                                  ¥{product.selling_price}
+                                </span>
+                                <span className="text-[11px] text-slate-400 ml-0.5">/{unit}</span>
+                              </div>
+                            </div>
 
-          {/* Contact Section */}
-          <section id="contact" className="container mx-auto px-4 pb-16">
-            <div className="bg-white/70 backdrop-blur-xl rounded-3xl p-8 border border-gray-200/50 text-center shadow-xl">
-              <h3 className="text-3xl font-bold text-gray-800 mb-6">联系我们</h3>
-              <div className="flex flex-col md:flex-row justify-center items-center gap-6 text-gray-700">
-                <div className="flex items-center gap-2">
-                  <Phone className="h-5 w-5" />
-                  <span>400-123-4567</span>
+                            <div className="mt-2 flex flex-wrap gap-1.5">
+                              {product.manufacturer && (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-stone-100 text-slate-600 text-[11px]">
+                                  {product.manufacturer}
+                                </span>
+                              )}
+                              {specText && (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-stone-100 text-slate-600 text-[11px]">
+                                  {specText}
+                                </span>
+                              )}
+                              {surfaceText && (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[11px]">
+                                  {surfaceText}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 pt-2 border-t border-stone-100">
+                            <div className="flex items-center rounded-lg border border-stone-200 bg-stone-50 h-8">
+                              <button
+                                type="button"
+                                disabled={outOfStock}
+                                onClick={() =>
+                                  setProductQuantity(
+                                    product.model,
+                                    getProductQuantity(product.model) - 1,
+                                    product.total_amount
+                                  )
+                                }
+                                className="w-7 h-full flex items-center justify-center text-slate-500 hover:text-slate-900 disabled:opacity-40"
+                              >
+                                <Minus className="h-3 w-3" />
+                              </button>
+                              <input
+                                type="number"
+                                min={1}
+                                max={product.total_amount || 9999}
+                                disabled={outOfStock}
+                                value={getProductQuantity(product.model)}
+                                onChange={(e) =>
+                                  setProductQuantity(
+                                    product.model,
+                                    parseInt(e.target.value, 10) || 1,
+                                    product.total_amount
+                                  )
+                                }
+                                className="w-10 text-center text-xs font-semibold bg-transparent outline-none tabular-nums"
+                              />
+                              <button
+                                type="button"
+                                disabled={outOfStock}
+                                onClick={() =>
+                                  setProductQuantity(
+                                    product.model,
+                                    getProductQuantity(product.model) + 1,
+                                    product.total_amount
+                                  )
+                                }
+                                className="w-7 h-full flex items-center justify-center text-slate-500 hover:text-slate-900 disabled:opacity-40"
+                              >
+                                <Plus className="h-3 w-3" />
+                              </button>
+                            </div>
+
+                            <Button
+                              size="sm"
+                              disabled={outOfStock || addingToCart === product.model}
+                              onClick={() => addToCart(product)}
+                              className={`flex-1 h-8 rounded-lg text-xs font-medium ${
+                                isInCart(product.model)
+                                  ? "bg-slate-900 hover:bg-slate-800 text-white"
+                                  : "bg-blue-600 hover:bg-blue-700 text-white"
+                              }`}
+                            >
+                              {addingToCart === product.model ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : outOfStock ? (
+                                "暂时缺货"
+                              ) : (
+                                <>
+                                  <ShoppingCart className="h-3.5 w-3.5 mr-1.5" />
+                                  {isInCart(product.model) ? "更新数量" : "加入购物车"}
+                                </>
+                              )}
+                            </Button>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
                 </div>
-                <div className="flex items-center gap-2">
-                  <MapPin className="h-5 w-5" />
-                  <span>陶瓷城</span>
-                </div>
-              </div>
-            </div>
+
+                {products.length < total && !loading && (
+                  <div className="flex justify-center mt-8">
+                    <Button
+                      variant="outline"
+                      onClick={() => setCurrentPage((p) => p + 1)}
+                      className="rounded-full px-6 border-stone-300 text-slate-700 hover:bg-white"
+                    >
+                      加载更多商品（{products.length}/{total}）
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
           </section>
-        </>
+        </main>
       ) : (
-        <UserDashboard onBack={switchToMall} />
+        <main className="flex-1 pt-4 pb-10">
+          <UserDashboard onBack={switchToMall} />
+        </main>
       )}
 
-      {/* 备案信息 */}
-      <footer className="bg-gray-100 py-6 mt-8">
-        <div className="container mx-auto px-4 text-center">
-          <div className="flex flex-col md:flex-row justify-center items-center gap-4 text-sm text-gray-600">
-            <div className="flex items-center gap-2">
-              <a 
-                href="https://beian.miit.gov.cn/" 
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="text-gray-600 hover:text-gray-800"
-              >
-                蒙ICP备2025026241号
-              </a>
-            </div>
-            <div className="flex items-center gap-2">
-              <img 
-                src="https://www.beian.gov.cn/img/ghs.png" 
-                alt="公安备案图标" 
-                className="h-4 w-4"
-              />
-              <a 
-                href="https://www.beian.gov.cn/portal/registerSystemInfo?recordcode=15042902150591" 
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="text-gray-600 hover:text-gray-800"
-              >
-                蒙公网安备15042902150591号
-              </a>
-            </div>
+      {/* 极简一体化页脚 */}
+      <footer id="contact" className="bg-white border-t border-stone-200/80 py-6 mt-auto">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            <span className="inline-flex items-center gap-1.5">
+              <Phone className="h-3.5 w-3.5 text-slate-400" />
+              400-123-4567
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <MapPin className="h-3.5 w-3.5 text-slate-400" />
+              线下陶瓷城直营仓
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            <a
+              href="https://beian.miit.gov.cn/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-slate-800 transition-colors"
+            >
+              蒙ICP备2025026241号
+            </a>
+            <a
+              href="https://www.beian.gov.cn/portal/registerSystemInfo?recordcode=15042902150591"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 hover:text-slate-800 transition-colors"
+            >
+              <img src="https://www.beian.gov.cn/img/ghs.png" alt="公安备案" className="h-3.5 w-3.5" />
+              蒙公网安备15042902150591号
+            </a>
           </div>
         </div>
       </footer>
@@ -748,18 +753,18 @@ const Index = () => {
         product={selectedProduct}
       />
 
-      <CartDialog
-        isOpen={cartDialogOpen}
-        onClose={() => setCartDialogOpen(false)}
+      <CartDialog isOpen={cartDialogOpen} onClose={() => setCartDialogOpen(false)} />
+
+      <CouponCenter
+        isOpen={couponOpen}
+        onClose={() => setCouponOpen(false)}
+        onLoginRequired={openUserCenter}
       />
-      
-      {/* 智能客服 */}
+
       <AIAssistant />
-      
       <Toaster />
     </div>
   );
 };
 
 export default Index;
-

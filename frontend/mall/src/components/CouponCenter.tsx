@@ -150,114 +150,133 @@ export function CouponCenter({ isOpen, onClose, onLoginRequired }: CouponCenterP
     return coupon.title;
   };
 
-  return (
-    <Dialog open={isOpen} onOpenChange={onClose} modal={false}>
-      <DialogContent className="sm:max-w-[500px] max-h-[80vh] bg-gradient-to-br from-rose-50 via-white to-amber-50 overflow-visible">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-xl">
-            <Gift className="h-6 w-6 text-rose-500" />
-            领券中心
-          </DialogTitle>
-          <DialogDescription>
-            限时优惠，先到先得！
-          </DialogDescription>
-        </DialogHeader>
+  const shortDate = (val?: string) => (val ? String(val).slice(0, 10) : "-");
 
-        <div className="space-y-4 max-h-[55vh] overflow-y-auto pr-2">
+  return (
+    <Dialog open={isOpen} onOpenChange={onClose}>
+      <DialogContent className="sm:max-w-[540px] max-h-[82vh] bg-[#faf9f7] border-stone-200 p-0 overflow-hidden">
+        <div className="px-6 pt-5 pb-4 bg-white border-b border-stone-100">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-lg font-bold text-slate-900">
+              <span className="w-8 h-8 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center">
+                <Gift className="h-4 w-4" />
+              </span>
+              领券中心
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              大促限时限量发放，领取后下单自动抵扣最优优惠
+            </DialogDescription>
+          </DialogHeader>
+        </div>
+
+        <div className="p-5 space-y-3 max-h-[60vh] overflow-y-auto">
           {loading ? (
             <div className="flex justify-center items-center py-12">
-              <Loader2 className="h-6 w-6 animate-spin text-rose-500" />
-              <span className="ml-2 text-gray-600">加载中...</span>
+              <Loader2 className="h-5 w-5 animate-spin text-amber-600" />
+              <span className="ml-2 text-sm text-slate-500">加载优惠券...</span>
             </div>
           ) : coupons.length === 0 ? (
-            <div className="text-center py-12 text-gray-500">
-              <Ticket className="h-12 w-12 mx-auto mb-3 text-gray-300" />
-              <p>暂无可领取的优惠券</p>
+            <div className="text-center py-12 text-slate-400">
+              <Ticket className="h-10 w-10 mx-auto mb-2 text-stone-300" />
+              <p className="text-sm">暂无可领取的优惠券</p>
             </div>
           ) : (
             coupons.map((coupon) => (
               <div
                 key={coupon.id}
-                className={`relative rounded-xl border-2 overflow-hidden transition-all ${
+                className={`relative rounded-xl border overflow-hidden transition-all ${
                   coupon.is_received
-                    ? "border-gray-200 bg-gray-50"
-                    : "border-rose-200 bg-white hover:shadow-lg hover:border-rose-300"
+                    ? "border-stone-200 bg-stone-50"
+                    : "border-amber-200/80 bg-white hover:shadow-md hover:border-amber-300"
                 }`}
               >
-                <div className="flex">
-                  {/* 左侧优惠金额 */}
-                  <div className={`w-28 flex flex-col items-center justify-center p-4 ${
-                    coupon.is_received ? "bg-gray-100" : "bg-gradient-to-br from-rose-500 to-orange-400"
-                  }`}>
-                    {coupon.type === 2 ? (
-                      <>
-                        <span className={`text-3xl font-bold ${coupon.is_received ? "text-gray-400" : "text-white"}`}>
-                          {((coupon.discount_rate || 0) * 10).toFixed(0)}
-                        </span>
-                        <span className={`text-sm ${coupon.is_received ? "text-gray-400" : "text-white/90"}`}>折</span>
-                      </>
-                    ) : (
-                      <>
-                        <span className={`text-sm ${coupon.is_received ? "text-gray-400" : "text-white/90"}`}>¥</span>
-                        <span className={`text-3xl font-bold ${coupon.is_received ? "text-gray-400" : "text-white"}`}>
-                          {coupon.discount_amount || 0}
-                        </span>
-                      </>
-                    )}
-                    <Badge variant="secondary" className={`mt-1 text-xs ${
-                      coupon.is_received ? "bg-gray-200 text-gray-500" : "bg-white/20 text-white"
-                    }`}>
+                <div className="flex items-stretch">
+                  {/* 左侧面额 */}
+                  <div
+                    className={`w-28 shrink-0 flex flex-col items-center justify-center p-3 ${
+                      coupon.is_received
+                        ? "bg-stone-200/70 text-stone-500"
+                        : "bg-gradient-to-br from-amber-500 to-orange-500 text-white"
+                    }`}
+                  >
+                    <div className="flex items-baseline leading-none">
+                      {coupon.type === 2 ? (
+                        <>
+                          <span className="text-3xl font-bold tabular-nums">
+                            {((coupon.discount_rate || 0) * 10).toFixed(1).replace(/\.0$/, "")}
+                          </span>
+                          <span className="text-xs ml-0.5 font-medium">折</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="text-xs mr-0.5 font-medium">¥</span>
+                          <span className="text-3xl font-bold tabular-nums">
+                            {coupon.discount_amount || 0}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    <Badge
+                      variant="secondary"
+                      className={`mt-2 text-[10px] border-0 px-2 py-0 ${
+                        coupon.is_received
+                          ? "bg-stone-300/70 text-stone-600"
+                          : "bg-white/20 text-white"
+                      }`}
+                    >
                       {getCouponTypeText(coupon.type)}
                     </Badge>
                   </div>
-                  
-                  {/* 右侧信息 */}
-                  <div className="flex-1 p-4">
-                    <h4 className={`font-semibold text-lg ${coupon.is_received ? "text-gray-400" : "text-gray-800"}`}>
+
+                  {/* 中间描述 */}
+                  <div className="flex-1 min-w-0 p-3.5 flex flex-col justify-center">
+                    <h4
+                      className={`font-semibold text-sm truncate ${
+                        coupon.is_received ? "text-stone-400" : "text-slate-900"
+                      }`}
+                    >
                       {coupon.title}
                     </h4>
-                    <p className={`text-sm mt-1 ${coupon.is_received ? "text-gray-400" : "text-gray-600"}`}>
+                    <p
+                      className={`text-xs mt-1 ${
+                        coupon.is_received ? "text-stone-400" : "text-slate-600"
+                      }`}
+                    >
                       {getCouponDesc(coupon)}
                     </p>
-                    <div className={`flex items-center gap-1 mt-2 text-xs ${coupon.is_received ? "text-gray-400" : "text-gray-500"}`}>
-                      <Clock className="h-3 w-3" />
-                      <span>有效期：{coupon.valid_from} 至 {coupon.valid_to}</span>
+                    <div className="flex items-center gap-1 mt-1.5 text-[11px] text-slate-400 tabular-nums">
+                      <Clock className="h-3 w-3 shrink-0" />
+                      <span>
+                        {shortDate(coupon.valid_from)} ~ {shortDate(coupon.valid_to)}
+                      </span>
                     </div>
                   </div>
-                  
-                  {/* 领取按钮 */}
-                  <div className="flex items-center pr-4">
+
+                  {/* 右侧按钮 */}
+                  <div className="flex items-center pr-3.5 pl-2">
                     <Button
                       size="sm"
                       disabled={coupon.is_received || receiving === coupon.id || pendingCoupons[coupon.id]}
                       onClick={() => receiveCoupon(coupon)}
-                      className={coupon.is_received 
-                        ? "bg-gray-200 text-gray-500 cursor-not-allowed"
-                        : "bg-rose-500 hover:bg-rose-600 text-white"
-                      }
+                      className={`h-8 rounded-full px-3.5 text-xs font-medium ${
+                        coupon.is_received
+                          ? "bg-stone-200 text-stone-500 cursor-not-allowed"
+                          : "bg-slate-900 hover:bg-slate-800 text-white"
+                      }`}
                     >
                       {receiving === coupon.id ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       ) : pendingCoupons[coupon.id] ? (
                         "发券中"
                       ) : coupon.is_received ? (
                         <>
-                          <Check className="h-4 w-4 mr-1" />
+                          <Check className="h-3.5 w-3.5 mr-1" />
                           已领取
                         </>
                       ) : (
-                        "立即领取"
+                        "立即抢领"
                       )}
                     </Button>
-                  </div>
-                </div>
-                
-                {/* 装饰性锯齿边 */}
-                <div className="absolute left-28 top-0 bottom-0 w-2">
-                  <div className="h-full flex flex-col justify-around">
-                    {[...Array(6)].map((_, i) => (
-                      <div key={i} className={`w-2 h-2 rounded-full ${coupon.is_received ? "bg-gray-50" : "bg-rose-50"}`} />
-                    ))}
                   </div>
                 </div>
               </div>

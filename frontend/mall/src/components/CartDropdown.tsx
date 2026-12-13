@@ -202,12 +202,13 @@ export function CartDropdown({ onOrderClick, cartItems: externalCartItems, onCar
       {/* 购物车按钮 */}
       <Button 
         variant="ghost" 
-        size="lg"
-        className="text-gray-700 hover:bg-gray-100/50 backdrop-blur-sm relative h-12 w-12"
+        size="icon"
+        className="text-slate-700 hover:bg-stone-100 relative h-9 w-9 rounded-full"
         onClick={() => setIsOpen(!isOpen)}
         ref={setButtonRef}
+        title="购物车"
       >
-        <ShoppingCart className="h-7 w-7" />
+        <ShoppingCart className="h-4 w-4" />
         <span 
           className={`absolute -top-1 -right-1 text-white text-xs rounded-full h-6 w-6 flex items-center justify-center transition-all duration-200 ${
             externalTotalItems > 0 
