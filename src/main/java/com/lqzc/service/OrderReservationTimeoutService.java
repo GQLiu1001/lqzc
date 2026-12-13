@@ -7,8 +7,11 @@ import com.lqzc.common.domain.LoyaltyPointsAccount;
 import com.lqzc.common.domain.LoyaltyPointsLog;
 import com.lqzc.common.domain.OrderInfo;
 import com.lqzc.common.domain.OrderStatusHistory;
+import com.lqzc.pay.MallPaymentService;
+import com.lqzc.pay.PaymentGateway;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -28,6 +31,8 @@ public class OrderReservationTimeoutService {
     private final LoyaltyPointsAccountService pointsAccountService;
     private final LoyaltyPointsLogService pointsLogService;
     private final StockReservationService stockReservationService;
+    private final ObjectProvider<PaymentGateway> paymentGatewayProvider;
+    private final ObjectProvider<MallPaymentService> mallPaymentServiceProvider;
 
     @Transactional(rollbackFor = Exception.class)
     public void expire(String rawMessage) {
@@ -53,6 +58,21 @@ public class OrderReservationTimeoutService {
         if (order.getOrderStatus() != null && order.getOrderStatus() != 0) {
             stockReservationService.releaseAll(message.orderNo(), message.itemIds());
             return;
+        }
+
+        // 防卡点支付掉单：关单前先向支付网关发起关单；若网关侧反馈用户已付款，则反向补单而非误关！
+        PaymentGateway gateway = paymentGatewayProvider.getIfAvailable();
+        if (gateway != null) {
+            PaymentGateway.CloseTradeResult closeResult = gateway.closeTrade(order.getOrderNo());
+            if (closeResult.alreadyPaid()) {
+                log.warn("超时关单前检测到卡点支付成功，转为自动补单: orderNo={}, tradeNo={}",
+                        order.getOrderNo(), closeResult.tradeNo());
+                MallPaymentService paymentService = mallPaymentServiceProvider.getIfAvailable();
+                if (paymentService != null) {
+                    paymentService.compensatePaidOrder(order, closeResult.tradeNo());
+                }
+                return;
+            }
         }
 
         int currentVersion = order.getVersion() == null ? 0 : order.getVersion();

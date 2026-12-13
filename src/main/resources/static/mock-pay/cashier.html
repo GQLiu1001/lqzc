@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>支付宝收银台（本地仿真） · 陶选商城</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+      background: #f3f6fb;
+      color: #0f172a;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 32px 16px;
+    }
+    .card {
+      width: 100%;
+      max-width: 560px;
+      background: #fff;
+      border-radius: 16px;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+      overflow: hidden;
+    }
+    .head {
+      background: linear-gradient(135deg, #1677ff 0%, #0958d9 100%);
+      color: #fff;
+      padding: 20px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .head h1 { font-size: 18px; font-weight: 700; }
+    .badge {
+      font-size: 11px;
+      background: rgba(255,255,255,0.2);
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+    .body { padding: 24px; }
+    .amount-box {
+      text-align: center;
+      padding: 18px;
+      border-radius: 12px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      margin-bottom: 18px;
+    }
+    .amount-label { font-size: 12px; color: #64748b; }
+    .amount { font-size: 34px; font-weight: 800; color: #1677ff; margin: 4px 0; }
+    .meta { font-size: 12px; color: #64748b; font-family: ui-monospace, monospace; }
+    .section-title { font-size: 13px; font-weight: 600; color: #475569; margin: 16px 0 10px; }
+    .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    button {
+      cursor: pointer;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 12px 14px;
+      background: #fff;
+      text-align: left;
+      transition: all 0.15s ease;
+    }
+    button:hover { border-color: #93c5fd; background: #eff6ff; }
+    button.primary {
+      grid-column: 1 / -1;
+      background: #1677ff;
+      color: #fff;
+      border-color: #1677ff;
+      text-align: center;
+      font-weight: 600;
+      font-size: 15px;
+    }
+    button.primary:hover { background: #0958d9; }
+    .btn-title { font-size: 13px; font-weight: 600; color: #0f172a; }
+    .btn-desc { font-size: 11.5px; color: #64748b; margin-top: 3px; }
+    .log-box {
+      margin-top: 18px;
+      padding: 14px;
+      border-radius: 10px;
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="head">
+      <h1>支付宝收银台（RSA2 本地仿真）</h1>
+      <span class="badge" id="statusBadge">加载中</span>
+    </div>
+    <div class="body">
+      <div class="amount-box">
+        <div class="amount-label" id="subject">正在加载订单信息...</div>
+        <div class="amount" id="amount">¥--</div>
+        <div class="meta" id="orderMeta"></div>
+      </div>
+
+      <div class="btn-grid">
+        <button class="primary" onclick="simulate('NORMAL')">确认付款（正常 RSA2 签名回调）</button>
+      </div>
+
+      <div class="section-title">极端回调场景故障注入（面试演示用）</div>
+      <div class="btn-grid">
+        <button onclick="simulate('DUPLICATE_CALLBACK')">
+          <div class="btn-title">重复回调 × 3</div>
+          <div class="btn-desc">连续投递 3 次相同回调，验证幂等不双扣库存</div>
+        </button>
+        <button onclick="simulate('DROPPED_CALLBACK')">
+          <div class="btn-title">模拟回调丢失</div>
+          <div class="btn-desc">仅网关付款不发回调，测主动查单自动补单</div>
+        </button>
+        <button onclick="simulate('TAMPERED_SIGN')">
+          <div class="btn-title">篡改金额验签拦截</div>
+          <div class="btn-desc">篡改回调金额为 ¥0.01，测 RSA2 验签拒绝</div>
+        </button>
+        <button onclick="loadTrade()">
+          <div class="btn-title">刷新网关状态</div>
+          <div class="btn-desc">查看当前仿真交易实时状态</div>
+        </button>
+      </div>
+
+      <pre class="log-box" id="logBox"></pre>
+    </div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const outTradeNo = params.get('outTradeNo') || '';
+
+    async function loadTrade() {
+      if (!outTradeNo) {
+        document.getElementById('subject').textContent = '缺少 outTradeNo 参数';
+        return;
+      }
+      const res = await fetch(`/mock-pay/trade/${encodeURIComponent(outTradeNo)}`);
+      const json = await res.json();
+      if (json.code !== 200) {
+        document.getElementById('subject').textContent = json.message || '交易不存在';
+        document.getElementById('statusBadge').textContent = 'NOT_FOUND';
+        return;
+      }
+      const d = json.data;
+      document.getElementById('subject').textContent = d.subject || '陶选商城订单';
+      document.getElementById('amount').textContent = `¥${Number(d.totalAmount || 0).toFixed(2)}`;
+      document.getElementById('orderMeta').textContent = `商户单号: ${d.outTradeNo} | 支付宝交易号: ${d.tradeNo}`;
+      document.getElementById('statusBadge').textContent = d.status;
+    }
+
+    async function simulate(mode) {
+      const box = document.getElementById('logBox');
+      box.style.display = 'block';
+      box.textContent = `正在执行 [${mode}] ...`;
+      const res = await fetch('/mock-pay/simulate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ outTradeNo, mode })
+      });
+      const json = await res.json();
+      box.textContent = JSON.stringify(json, null, 2);
+      await loadTrade();
+    }
+
+    loadTrade();
+  </script>
+</body>
+</html>

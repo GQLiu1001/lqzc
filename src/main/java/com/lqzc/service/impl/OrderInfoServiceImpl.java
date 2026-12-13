@@ -267,8 +267,10 @@ public class OrderInfoServiceImpl extends ServiceImpl<OrderInfoMapper, OrderInfo
         orderInfo.setOrderSource(2); // 后台成交已扣实物库存，不属于商城待支付预占
         orderInfo.setPayableAmount(orderInfo.getPayableAmount() == null ? orderInfo.getTotalPrice() : orderInfo.getPayableAmount());
         orderInfo.setDiscountAmount(orderInfo.getDiscountAmount() == null ? BigDecimal.ZERO : orderInfo.getDiscountAmount());
-        orderInfo.setOrderStatus(orderInfo.getOrderStatus() == null ? 0 : orderInfo.getOrderStatus());
-        orderInfo.setPayStatus(orderInfo.getPayStatus() == null ? 0 : orderInfo.getPayStatus());
+        orderInfo.setOrderStatus(orderInfo.getOrderStatus() == null ? 1 : orderInfo.getOrderStatus());
+        orderInfo.setPayStatus(orderInfo.getPayStatus() == null ? 1 : orderInfo.getPayStatus());
+        orderInfo.setPayChannel(orderInfo.getPayChannel() == null ? 4 : orderInfo.getPayChannel());
+        orderInfo.setPayTime(orderInfo.getPayTime() == null ? new Date() : orderInfo.getPayTime());
         orderInfo.setPointsUsed(orderInfo.getPointsUsed() == null ? 0 : orderInfo.getPointsUsed());
         
         // 根据customerPhone查询customerId
@@ -312,8 +314,10 @@ public class OrderInfoServiceImpl extends ServiceImpl<OrderInfoMapper, OrderInfo
         orderInfo.setOrderSource(2); // 后台成交已扣实物库存，不属于商城待支付预占
         orderInfo.setPayableAmount(orderInfo.getPayableAmount() == null ? orderInfo.getTotalPrice() : orderInfo.getPayableAmount());
         orderInfo.setDiscountAmount(orderInfo.getDiscountAmount() == null ? BigDecimal.ZERO : orderInfo.getDiscountAmount());
-        orderInfo.setOrderStatus(orderInfo.getOrderStatus() == null ? 0 : orderInfo.getOrderStatus());
-        orderInfo.setPayStatus(orderInfo.getPayStatus() == null ? 0 : orderInfo.getPayStatus());
+        orderInfo.setOrderStatus(orderInfo.getOrderStatus() == null ? 1 : orderInfo.getOrderStatus());
+        orderInfo.setPayStatus(orderInfo.getPayStatus() == null ? 1 : orderInfo.getPayStatus());
+        orderInfo.setPayChannel(orderInfo.getPayChannel() == null ? 4 : orderInfo.getPayChannel());
+        orderInfo.setPayTime(orderInfo.getPayTime() == null ? new Date() : orderInfo.getPayTime());
         orderInfo.setPointsUsed(orderInfo.getPointsUsed() == null ? 0 : orderInfo.getPointsUsed());
         
         // 根据customerPhone查询customerId

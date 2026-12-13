@@ -46,7 +46,8 @@ public class WebConfig implements WebMvcConfigurer {
                         "/mall/items/**",        // 商品列表不需要登录
                         "/mall/selection/**",    // 选品单不需要登录
                         "/mall/coupon/market",   // 领券中心可公开浏览
-                        "/mall/share/resolve/**" // 分享短链公开解析落地页
+                        "/mall/share/resolve/**", // 分享短链公开解析落地页
+                        "/mall/pay/notify/**"    // 支付网关异步回调由 RSA2 验签保护，不走用户 JWT
                 );
 
         registry.addInterceptor(driverInterceptor)
