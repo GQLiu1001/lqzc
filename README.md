@@ -114,7 +114,7 @@ cd lqzc
 
 2. **数据库初始化**
 ```bash
-mysql -u root -p < sql/lqzc_db.sql
+mysql -u root -p < docs/sql/lqzc_db.docs/sql
 ```
 
 3. **配置文件**
@@ -159,9 +159,9 @@ lqzc/
 │   └── mapper/              # MyBatis映射文件
 ├── api/
 │   └── api-doc.md           # 完整API文档
-├── sql/
-│   └── lqzc_db.sql          # 数据库脚本（含所有表）
-└── scripts/
+├── docs/sql/
+│   └── lqzc_db.docs/sql          # 数据库脚本（含所有表）
+└── docs/scripts/
     ├── batch_register.py    # 压测用户批量注册脚本
     └── 压测说明.md          # 压测文档及结果
 ```
@@ -197,7 +197,7 @@ return 1  -- 成功
 | 错误率 | 0% | 0% |
 | 超发情况 | 无 | 无 |
 
-> 详细压测报告见 `scripts/压测说明.md`
+> 详细压测报告见 `docs/scripts/压测说明.md`
 
 ## 📖 API文档
 

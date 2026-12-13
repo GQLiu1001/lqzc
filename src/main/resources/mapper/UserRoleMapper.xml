@@ -10,7 +10,7 @@
             <result property="roleId" column="role_id" />
     </resultMap>
 
-    <sql id="Base_Column_List">
+    <docs/sql id="Base_Column_List">
         id,user_id,role_id
-    </sql>
+    </docs/sql>
 </mapper>

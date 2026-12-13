@@ -21,7 +21,7 @@
             <result property="updateTime" column="update_time" />
     </resultMap>
 
-    <sql id="Base_Column_List">
+    <docs/sql id="Base_Column_List">
         id,customer_id,receiver_name,receiver_phone,province,city,district,detail,tag,is_default,latitude,longitude,create_time,update_time
-    </sql>
+    </docs/sql>
 </mapper>

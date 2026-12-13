@@ -14,8 +14,8 @@
             <result property="createTime" column="create_time" />
     </resultMap>
 
-    <sql id="Base_Column_List">
+    <docs/sql id="Base_Column_List">
         id,selection_id,item_model,item_specification,item_selling_price,amount,
         create_time
-    </sql>
+    </docs/sql>
 </mapper>

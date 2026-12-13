@@ -15,7 +15,7 @@
             <result property="updateTime" column="update_time" />
     </resultMap>
 
-    <sql id="Base_Column_List">
+    <docs/sql id="Base_Column_List">
         id,level,name,min_points,max_points,benefits,create_time,update_time
-    </sql>
+    </docs/sql>
 </mapper>

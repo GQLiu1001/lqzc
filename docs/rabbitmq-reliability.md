@@ -29,7 +29,7 @@
 
 ## 已有环境升级
 
-1. 先执行 `sql/rabbitmq_reliability_migration.sql`。
+1. 先执行 `docs/sql/rabbitmq_reliability_migration.docs/sql`。
 2. RabbitMQ 队列参数创建后不可原地修改。如果本地已经存在 `coupon.receive.queue` 或 `add.money.queue`，应在没有待处理消息时删除旧队列，再重启应用让 Spring 重新声明带 DLX 参数的队列。
 3. 确认配置已开启 correlated confirm、returns 和 mandatory。
 

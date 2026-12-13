@@ -18,7 +18,7 @@ MySQL `inventory_item.total_amount` 是实物库存。商城待支付订单、�
 
 ## 部署
 
-1. 在目标数据库先执行 `sql/redis_outage_migration.sql`，创建 `admin_session`。脚本不修改库存余额及现有订单。全新数据库使用已更新的 `sql/lqzc_db.sql`。
+1. 在目标数据库先执行 `docs/sql/redis_outage_migration.docs/sql`，创建 `admin_session`。脚本不修改库存余额及现有订单。全新数据库使用已更新的 `docs/sql/lqzc_db.docs/sql`。
 2. 停止旧版本实例的写流量，再启动新版本。旧版本不遵守新的数据库准入锁，不应与新版本混合承接库存写请求。
 3. 检查已有商城待支付订单及其初始状态历史。验证商品数量、后台出库、超时关闭与登录。
 4. 旧的 Redis-only 后台 token 在 Redis 正常时首次访问会保留剩余有效期迁移。Redis 故障时还未迁移的 token 需要重新登录；新登录会话可直接写数据库。

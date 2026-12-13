@@ -18,7 +18,7 @@
 
 ## 部署与边界
 
-- 首次部署先运行 `sql/rabbitmq_reliability_migration.sql`，再运行已含补发字段的 `sql/coupon_claim_recovery_migration.sql`；如果已经建过 `coupon_claim_request`，只需在部署新代码前额外运行一次 `sql/coupon_claim_publish_retry_migration.sql`。旧业务队列需按 `rabbitmq-reliability.md` 说明升级 DLX 参数。
+- 首次部署先运行 `docs/sql/rabbitmq_reliability_migration.docs/sql`，再运行已含补发字段的 `docs/sql/coupon_claim_recovery_migration.docs/sql`；如果已经建过 `coupon_claim_request`，只需在部署新代码前额外运行一次 `docs/sql/coupon_claim_publish_retry_migration.docs/sql`。旧业务队列需按 `rabbitmq-reliability.md` 说明升级 DLX 参数。
 - Redis key 改为 `coupon:{模板ID}:stock`、`coupon:{模板ID}:user:received:{客户ID}`，让 Lua 的多个 key 落在同一个 Redis Cluster hash slot。**切换前暂停抢券入口，排空旧消息并核对旧 Redis 预扣和 MySQL 发券记录**；不能直接带着未处理的旧预扣切换新 key，否则新库存初始化无法知道旧预扣。
 - `coupon_claim_request` 在抢券入口同步写 MySQL，以换取可恢复的发布意图；这改变了原压测链路。历史“单机 1300+ QPS”不能视为本版性能，必须重新压测。
 - MySQL 与 Redis、RabbitMQ 之间仍不是一个分布式事务。Redis 数据丢失、人工修改数据、确认消息与提交状态之间的极端故障，以及补偿时数据库不可用等场景仍需监控和对账；不能据此承诺绝对“零资损”。

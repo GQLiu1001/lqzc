@@ -42,10 +42,10 @@
     </resultMap>
 
     <!-- 基础列定义 -->
-    <sql id="Base_Column_List">
+    <docs/sql id="Base_Column_List">
         id, title, type, threshold_amount, discount_amount, discount_rate, max_discount,
         valid_from, valid_to, total_issued, per_user_limit, status, create_time, update_time
-    </sql>
+    </docs/sql>
 
     <!--
         分页查询优惠券模板列表（含统计信息）
