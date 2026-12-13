@@ -811,9 +811,18 @@ export const orderApi = {
 
 // ==================== 支付API（需要登录） ====================
 
+export interface CreatePaymentResult {
+  order_no: string;
+  trade_no: string;
+  pay_amount: number;
+  cashier_url: string;
+  provider: string;
+  pay_status: number;
+}
+
 export const payApi = {
-  // 发起支付
-  create: async (orderNo: string, channel: number = 1): Promise<void> => {
+  // 发起支付（返回仿真收银台地址）
+  create: async (orderNo: string, channel: number = 2): Promise<CreatePaymentResult> => {
     const response = await authenticatedFetch(`${API_BASE_URL}/mall/pay/create`, {
       method: 'POST',
       body: JSON.stringify({ order_no: orderNo, channel }),
@@ -821,12 +830,14 @@ export const payApi = {
 
     const result = await response.json();
 
-    if (result.code !== 200) {
-      throw new Error(result.message || '支付失败');
+    if (result.code === 200) {
+      return result.data;
+    } else {
+      throw new Error(result.message || '创建支付单失败');
     }
   },
 
-  // 查询支付状态
+  // 查询支付状态（本地未付时后端自动向网关主动查单兜底）
   getStatus: async (orderNo: string): Promise<{
     order_no: string;
     pay_status: number;
@@ -840,6 +851,25 @@ export const payApi = {
       return result.data;
     } else {
       throw new Error(result.message || '查询支付状态失败');
+    }
+  },
+
+  // 申请退款（联动回补库存与退券）
+  refund: async (orderNo: string, reason: string = '客户申请退款'): Promise<{
+    refunded: boolean;
+    refund_no: string;
+    refund_amount: number;
+    message: string;
+  }> => {
+    const response = await authenticatedFetch(
+      `${API_BASE_URL}/mall/pay/refund/${encodeURIComponent(orderNo)}?reason=${encodeURIComponent(reason)}`,
+      { method: 'POST' }
+    );
+    const result = await response.json();
+    if (result.code === 200) {
+      return result.data;
+    } else {
+      throw new Error(result.message || '申请退款失败');
     }
   },
 };

@@ -47,7 +47,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { ProfileEditDialog } from "./ProfileEditDialog";
-import { mallApi, authApi, addressApi, pointsApi, couponApi, orderApi, UserProfile, Address, PointsOverview, PointsLog, MyCoupon, OrderListItem, isLoggedIn, clearCustomerToken } from "@/lib/api";
+import { mallApi, authApi, addressApi, pointsApi, couponApi, orderApi, payApi, UserProfile, Address, PointsOverview, PointsLog, MyCoupon, OrderListItem, isLoggedIn, clearCustomerToken } from "@/lib/api";
 import { Edit, Gift, Volume2, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { CouponCenter } from "./CouponCenter";
@@ -411,6 +411,75 @@ const UserDashboard = ({ onBack }: UserDashboardProps) => {
       console.error("Failed to fetch orders", error);
     } finally {
       setOrdersLoading(false);
+    }
+  };
+
+  // 发起仿真支付宝支付（打开收银台支持正常回调/重复回调/丢弃回调/篡改验签演示）
+  const handlePayOrder = async (orderNo: string) => {
+    try {
+      const res = await payApi.create(orderNo, 2);
+      const cashierPath = res.cashier_url || `/mock-pay/cashier.html?outTradeNo=${encodeURIComponent(orderNo)}`;
+      const fullUrl = cashierPath.startsWith("http")
+        ? cashierPath
+        : `${window.location.protocol}//${window.location.hostname}:8001${cashierPath}`;
+      window.open(fullUrl, "_blank", "noopener,noreferrer");
+      toast({
+        title: "已打开仿真支付宝收银台",
+        description: `订单 ${orderNo} 支付完成后可点击「同步状态」刷新`,
+      });
+    } catch (error) {
+      toast({
+        title: "拉起支付失败",
+        description: error instanceof Error ? error.message : "请稍后重试",
+        variant: "destructive",
+      });
+    }
+  };
+
+  // 主动同步支付状态（回调丢失时触发后端 queryTrade 自动补单）
+  const handleSyncPayStatus = async (orderNo: string) => {
+    try {
+      const status = await payApi.getStatus(orderNo);
+      await fetchOrders();
+      if (status.pay_status === 1) {
+        toast({
+          title: "支付状态已同步：已支付",
+          description: status.transaction_no ? `交易号：${status.transaction_no}` : "订单已进入待派送",
+        });
+      } else {
+        toast({
+          title: "当前仍为待支付",
+          description: "请在仿真收银台完成付款后再同步",
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "查询支付状态失败",
+        description: error instanceof Error ? error.message : "请稍后重试",
+        variant: "destructive",
+      });
+    }
+  };
+
+  // 已支付订单申请退款（联动回补库存与退券）
+  const handleRefundOrder = async (orderNo: string) => {
+    if (!window.confirm(`确认对订单 ${orderNo} 申请退款吗？退款后将自动回补库存并退还优惠券。`)) {
+      return;
+    }
+    try {
+      const res = await payApi.refund(orderNo, "客户主动申请退款");
+      toast({
+        title: "退款成功",
+        description: `退款单号：${res.refund_no}，库存与优惠券已回补`,
+      });
+      setOrderDialogOpen(false);
+      await Promise.all([fetchOrders(), fetchCoupons(), fetchPoints()]);
+    } catch (error) {
+      toast({
+        title: "退款失败",
+        description: error instanceof Error ? error.message : "请稍后重试",
+        variant: "destructive",
+      });
     }
   };
 
@@ -971,6 +1040,44 @@ const UserDashboard = ({ onBack }: UserDashboardProps) => {
                             >
                               {getOrderStatusName(order.status)}
                             </Badge>
+                            {order.status === 0 && (
+                              <>
+                                <Button
+                                  size="sm"
+                                  className="ml-2 text-xs h-6 bg-blue-600 hover:bg-blue-700 text-white"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handlePayOrder(order.order_no);
+                                  }}
+                                >
+                                  去支付
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="ml-1.5 text-xs h-6 border-slate-300 text-slate-600 hover:bg-slate-50"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleSyncPayStatus(order.order_no);
+                                  }}
+                                >
+                                  同步状态
+                                </Button>
+                              </>
+                            )}
+                            {(order.status === 1 || order.status === 2) && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="ml-2 text-xs h-6 border-rose-300 text-rose-600 hover:bg-rose-50"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleRefundOrder(order.order_no);
+                                }}
+                              >
+                                申请退款
+                              </Button>
+                            )}
                             {order.status === 3 && (
                               <Button
                                 size="sm"
@@ -1316,7 +1423,22 @@ const UserDashboard = ({ onBack }: UserDashboardProps) => {
             </div>
           )}
 
-          <DialogFooter className="mt-4">
+          <DialogFooter className="mt-4 gap-2">
+            {activeOrder?.status === 0 && (
+              <>
+                <Button variant="outline" onClick={() => handleSyncPayStatus(activeOrder.order_no)}>
+                  同步支付状态
+                </Button>
+                <Button className="bg-blue-600 hover:bg-blue-700 text-white" onClick={() => handlePayOrder(activeOrder.order_no)}>
+                  前往支付宝收银台
+                </Button>
+              </>
+            )}
+            {(activeOrder?.status === 1 || activeOrder?.status === 2) && (
+              <Button variant="destructive" onClick={() => handleRefundOrder(activeOrder.order_no)}>
+                申请退款
+              </Button>
+            )}
             <Button variant="ghost" onClick={() => setOrderDialogOpen(false)}>
               关闭
             </Button>
