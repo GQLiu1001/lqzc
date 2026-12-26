@@ -1,14 +1,15 @@
 # ==================== Stage 1: Build Mall (/) & Admin (/admin/) Frontends ====================
-FROM node:22-alpine AS web-builder
+FROM node:22-slim AS web-builder
 WORKDIR /build
 
-COPY frontend/mall/package*.json ./mall/
-RUN cd mall && (npm ci || npm install)
+# Remove macOS-generated lockfiles before npm install so Linux x64 Rollup & SWC native binaries always install cleanly
+COPY frontend/mall/package.json ./mall/package.json
+RUN cd mall && npm install --no-audit --no-fund
 COPY frontend/mall ./mall
 RUN cd mall && npm run build
 
-COPY frontend/consul/package*.json ./consul/
-RUN cd consul && (npm ci || npm install)
+COPY frontend/consul/package.json ./consul/package.json
+RUN cd consul && npm install --no-audit --no-fund
 COPY frontend/consul ./consul
 RUN cd consul && npm run build:prod
 

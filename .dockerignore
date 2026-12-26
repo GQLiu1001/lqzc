@@ -5,6 +5,8 @@
 target
 **/node_modules
 **/dist
+**/package-lock.json
+**/bun.lockb
 tao-ai
 docs
 *.md

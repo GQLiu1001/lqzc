@@ -16,13 +16,17 @@ jobs:
         id: meta
         env:
           RAW_IMAGE: ${{ secrets.ACR_IMAGE }}
+          RAW_USER: ${{ secrets.ACR_USERNAME }}
         run: |
-          if [ -z "$RAW_IMAGE" ]; then
+          CLEAN_IMAGE="$(printf '%s' "$RAW_IMAGE" | tr -d '[:space:]')"
+          CLEAN_USER="$(printf '%s' "$RAW_USER" | tr -d '[:space:]')"
+          if [ -z "$CLEAN_IMAGE" ]; then
             echo "::error::Missing ACR_IMAGE repository secret"
             exit 1
           fi
-          echo "registry=${RAW_IMAGE%%/*}" >> "$GITHUB_OUTPUT"
-          echo "image=${RAW_IMAGE}" >> "$GITHUB_OUTPUT"
+          echo "registry=${CLEAN_IMAGE%%/*}" >> "$GITHUB_OUTPUT"
+          echo "image=${CLEAN_IMAGE}" >> "$GITHUB_OUTPUT"
+          echo "user=${CLEAN_USER}" >> "$GITHUB_OUTPUT"
           echo "short_sha=$(echo ${{ github.sha }} | cut -c1-7)" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
@@ -32,7 +36,7 @@ jobs:
         uses: docker/login-action@v3
         with:
           registry: ${{ steps.meta.outputs.registry }}
-          username: ${{ secrets.ACR_USERNAME }}
+          username: ${{ steps.meta.outputs.user }}
           password: ${{ secrets.ACR_PASSWORD }}
 
       - name: Build and push full-stack image (linux/amd64)
