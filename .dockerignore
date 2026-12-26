@@ -1,0 +1,10 @@
+.git
+.idea
+.openidea
+.claude
+target
+**/node_modules
+**/dist
+tao-ai
+docs
+*.md

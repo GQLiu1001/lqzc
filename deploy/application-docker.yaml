@@ -1,0 +1,129 @@
+spring:
+  application:
+    name: lqzc-management-system
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:prod}
+
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://mysql8:3306/lqzc_db?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true}
+    username: ${SPRING_DATASOURCE_USERNAME:root}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  data:
+    redis:
+      connect-timeout: 2s
+      timeout: 2s
+      host: ${SPRING_DATA_REDIS_HOST:redis7}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      database: 0
+      password: ${SPRING_DATA_REDIS_PASSWORD:}
+
+  rabbitmq:
+    host: ${SPRING_RABBITMQ_HOST:rabbitmq}
+    port: ${SPRING_RABBITMQ_PORT:5672}
+    username: ${SPRING_RABBITMQ_USERNAME:admin}
+    password: ${SPRING_RABBITMQ_PASSWORD:}
+    virtual-host: /
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    listener:
+      simple:
+        acknowledge-mode: auto
+
+  mail:
+    host: ${MAIL_HOST:smtp.163.com}
+    port: ${MAIL_PORT:465}
+    username: ${MAIL_USERNAME:noreply@wanbangflow.tech}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          ssl:
+            enable: true
+          auth: true
+
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+
+  ai:
+    dashscope:
+      api-key: ${DASHSCOPE_API_KEY:}
+    mcp:
+      server:
+        # 线上默认与 LQZC_AGENT_ENABLED 同步关闭，避免暴露任何 AI/MCP 接口
+        enabled: ${LQZC_AGENT_ENABLED:false}
+        protocol: STREAMABLE
+        streamable-http:
+          mcp-endpoint: /mcp
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+
+cloudflare:
+  r2:
+    bucket-name: ${R2_BUCKET_NAME:wanbang-assets}
+    endpoint: ${R2_ENDPOINT:https://placeholder.r2.cloudflarestorage.com}
+    access-key-id: ${R2_ACCESS_KEY_ID:placeholder}
+    secret-access-key: ${R2_SECRET_ACCESS_KEY:placeholder}
+    public-url: ${R2_PUBLIC_URL:https://assets.wanbangflow.tech}
+
+wx:
+  miniapp:
+    appId: ${WX_MINIAPP_APPID:placeholder}
+    secret: ${WX_MINIAPP_SECRET:placeholder}
+
+tencent:
+  map:
+    key: ${TENCENT_MAP_KEY:placeholder}
+
+jwt:
+  secret: ${JWT_SECRET:wanbangflow-prod-jwt-signing-secret-key-2026}
+  expiration:
+    anonymous: 30d
+
+server:
+  port: 8001
+
+lqzc:
+  # 线上默认关闭 AI Agent（如需临时开启，在 KOMA Release -> Env 中设置 LQZC_AGENT_ENABLED=true 即可，无需重打镜像）
+  agent:
+    enabled: ${LQZC_AGENT_ENABLED:false}
+    llm:
+      base-url: ${LQZC_AGENT_LLM_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+      api-key: ${LQZC_AGENT_LLM_API_KEY:}
+      model: ${LQZC_AGENT_LLM_MODEL:qwen-plus}
+  coupon:
+    sentinel:
+      receive-qps: 600
+      template-hotspot-qps: 300
+      slow-request-ms: 200
+      slow-request-ratio-threshold: 0.5
+      exception-ratio-threshold: 0.4
+      min-request-amount: 20
+      stat-interval-ms: 10000
+      circuit-break-seconds: 10
+
+logging:
+  level:
+    com.lqzc: INFO
+    org.springframework.web: WARN
+
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:false}
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never

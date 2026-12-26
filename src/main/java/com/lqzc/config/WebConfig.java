@@ -18,6 +18,7 @@ public class WebConfig implements WebMvcConfigurer {
         // 注册拦截器并指定拦截路径
         registry.addInterceptor(consulInterceptor)
                 .addPathPatterns(
+                        "/agent/**",
                         "/upload/**",
                         "/admin/share/**",
                         "/inventory/**",
@@ -29,6 +30,7 @@ public class WebConfig implements WebMvcConfigurer {
                         "/user/**"
                 )
                 .excludePathPatterns(
+                        "/agent/status",
                         "/user/login",
                         "/user/register",
                         "/user/reset",
@@ -39,6 +41,7 @@ public class WebConfig implements WebMvcConfigurer {
                         "/mall/**"
                 )
                 .excludePathPatterns(
+                        "/mall/agent/status",
                         "/mall/customer/register",
                         "/mall/customer/login",
                         "/mall/customer/forgot-password",

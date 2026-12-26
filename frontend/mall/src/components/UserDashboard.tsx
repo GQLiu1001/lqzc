@@ -421,9 +421,12 @@ const UserDashboard = ({ onBack }: UserDashboardProps) => {
     try {
       const res = await payApi.create(orderNo, 2);
       const cashierPath = res.cashier_url || `/mock-pay/cashier.html?outTradeNo=${encodeURIComponent(orderNo)}`;
+      const isLocalDevPort = ["5173", "8080", "3000"].includes(window.location.port);
       const fullUrl = cashierPath.startsWith("http")
         ? cashierPath
-        : `${window.location.protocol}//${window.location.hostname}:8001${cashierPath}`;
+        : isLocalDevPort
+          ? `${window.location.protocol}//${window.location.hostname}:8001${cashierPath}`
+          : `${window.location.origin}${cashierPath}`;
       window.open(fullUrl, "_blank", "noopener,noreferrer");
       toast({
         title: "已打开仿真支付宝收银台",

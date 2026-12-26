@@ -21,6 +21,7 @@ const salesData = ref<{ dates: string[]; salesValues: number[]; amounts: number[
 });
 const topProducts = ref<{ model: string; amount: number }[]>([]);
 const loading = ref(false);
+const agentEnabled = ref(false);
 
 const salesChartRef = ref<HTMLElement | null>(null);
 let salesChart: echarts.ECharts | null = null;
@@ -200,6 +201,14 @@ const loadAllData = async () => {
 };
 
 onMounted(async () => {
+  fetch('/api/agent/status')
+    .then((r) => (r.ok ? r.json() : null))
+    .then((json) => {
+      if (json?.data?.enabled === true) {
+        agentEnabled.value = true;
+      }
+    })
+    .catch(() => {});
   await loadAllData();
   if (salesChartRef.value && typeof ResizeObserver !== 'undefined') {
     resizeObserver = new ResizeObserver(() => {
@@ -238,7 +247,7 @@ onBeforeUnmount(() => {
           <el-icon><Document /></el-icon>
           <span>订单中心</span>
         </el-button>
-        <el-button type="primary" @click="router.push('/dashboard/ai/workbench')">
+        <el-button v-if="agentEnabled" type="primary" @click="router.push('/dashboard/ai/workbench')">
           <el-icon><Service /></el-icon>
           <span>AI 工作台</span>
         </el-button>

@@ -22,6 +22,8 @@ target/
 *.ipr
 *.yml
 *.yaml
+!.github/workflows/*.yml
+!deploy/**
 ### NetBeans ###
 /nbproject/private/
 /nbbuild/

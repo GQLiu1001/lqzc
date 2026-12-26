@@ -20,12 +20,14 @@ public class RedissonConfig {
     @Bean(name = "redisBackedRedissonClient", destroyMethod = "shutdown")
     public RedissonClient redisBackedRedissonClient() {
         Config config = new Config();
-        config.useSingleServer()
+        var single = config.useSingleServer()
                 .setAddress(redisProps.getAddress())
-                .setConnectTimeout(1000)
-                .setTimeout(1000)
-                .setRetryAttempts(0);
-//                .setPassword(redisProps.getPassword());
+                .setConnectTimeout(2000)
+                .setTimeout(2000)
+                .setRetryAttempts(1);
+        if (redisProps.getPassword() != null && !redisProps.getPassword().isBlank()) {
+            single.setPassword(redisProps.getPassword());
+        }
         config.setCodec(new JsonJacksonCodec());
         return Redisson.create(config);
     }

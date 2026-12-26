@@ -39,6 +39,7 @@ if (!currentUser) {
 }
 
 const isCollapse = ref(false);
+const agentEnabled = ref(false);
 const currentTime = ref('');
 let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -83,9 +84,12 @@ const userInitial = computed(() => {
 });
 
 const openFlexPoolConsole = () => {
+  const isLocalDevPort = ['5173', '8080', '3000'].includes(window.location.port);
   const backendOrigin =
     import.meta.env.VITE_BACKEND_ORIGIN ||
-    `${window.location.protocol}//${window.location.hostname}:8001`;
+    (isLocalDevPort
+      ? `${window.location.protocol}//${window.location.hostname}:8001`
+      : window.location.origin);
   window.open(`${backendOrigin}/flexpool/index.html`, '_blank', 'noopener,noreferrer');
 };
 
@@ -115,6 +119,14 @@ const handleLogout = () => {
 onMounted(() => {
   updateClock();
   timer = setInterval(updateClock, 1000);
+  fetch('/api/agent/status')
+    .then((r) => (r.ok ? r.json() : null))
+    .then((json) => {
+      if (json?.data?.enabled === true) {
+        agentEnabled.value = true;
+      }
+    })
+    .catch(() => {});
 });
 
 onUnmounted(() => {
@@ -150,7 +162,7 @@ onUnmounted(() => {
             <el-icon><DataAnalysis /></el-icon>
             <template #title>数据看板</template>
           </el-menu-item>
-          <el-menu-item index="/dashboard/ai/workbench">
+          <el-menu-item v-if="agentEnabled" index="/dashboard/ai/workbench">
             <el-icon><Service /></el-icon>
             <template #title>AI 工作台</template>
           </el-menu-item>

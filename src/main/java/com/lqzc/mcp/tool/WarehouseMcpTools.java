@@ -32,6 +32,7 @@ import java.util.concurrent.TimeUnit;
 
 @Service
 @RequiredArgsConstructor
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(prefix = "lqzc.agent", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class WarehouseMcpTools {
 
     private static final int DEFAULT_LOG_DAYS = 7;
