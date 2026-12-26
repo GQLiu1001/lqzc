@@ -107,6 +107,25 @@ lqzc:
       stat-interval-ms: 10000
       circuit-break-seconds: 10
 
+flexpool:
+  monitor:
+    enable: true
+    collect-interval: 30
+  executors:
+    - thread-pool-id: lqzc-biz-pool
+      core-pool-size: 8
+      maximum-pool-size: 16
+      queue-capacity: 1000
+      keep-alive-time: 60
+      allow-core-thread-time-out: false
+      rejected-handler: AbortPolicy
+      notify:
+        interval: 5
+      alarm:
+        enable: true
+        queue-threshold: 80
+        active-threshold: 80
+
 logging:
   level:
     com.lqzc: INFO
