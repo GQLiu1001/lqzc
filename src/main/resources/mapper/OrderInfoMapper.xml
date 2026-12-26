@@ -34,12 +34,12 @@
             <result property="updateTime" column="update_time" />
     </resultMap>
 
-    <docs/sql id="Base_Column_List">
+    <sql id="Base_Column_List">
         id,order_no,customer_id,customer_phone,order_source,total_price,payable_amount,discount_amount,
         dispatch_status,order_status,pay_status,pay_channel,pay_time,delivery_fee,driver_id,delivery_address,
         address_id,goods_weight,coupon_id,points_used,expected_delivery_time,receive_time,remark,cancel_reason,
         version,create_time,update_time
-    </docs/sql>
+    </sql>
 
     <select id="getOrderList" resultType="com.lqzc.common.records.OrderInfoRecords">
         SELECT

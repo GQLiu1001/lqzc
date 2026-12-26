@@ -27,9 +27,9 @@
         <result property="createTime" column="create_time"/>
     </resultMap>
 
-    <docs/sql id="Base_Column_List">
+    <sql id="Base_Column_List">
         id, customer_id, change_amount, balance_after, source_type, order_id, remark, create_time
-    </docs/sql>
+    </sql>
 
     <!--
         分页查询积分流水列表

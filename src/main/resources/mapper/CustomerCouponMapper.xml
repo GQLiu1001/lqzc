@@ -30,10 +30,10 @@
     </resultMap>
 
     <!-- 基础列定义 -->
-    <docs/sql id="Base_Column_List">
+    <sql id="Base_Column_List">
         id, customer_id, template_id, status, code, obtained_channel, source_message_id,
         used_order_id, use_time, expire_time, create_time, update_time
-    </docs/sql>
+    </sql>
 
     <!--
         分页查询优惠券发放记录

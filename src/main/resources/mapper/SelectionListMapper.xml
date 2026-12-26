@@ -15,10 +15,10 @@
             <result property="updateTime" column="update_time" />
     </resultMap>
 
-    <docs/sql id="Base_Column_List">
+    <sql id="Base_Column_List">
         id,selection_no,customer_phone,status,delivery_address,remark,
         create_time,update_time
-    </docs/sql>
+    </sql>
 
     <select id="getSelectionList" resultType="com.lqzc.common.domain.SelectionList">
         select * from selection_list

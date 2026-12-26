@@ -14,7 +14,7 @@
             <result property="createTime" column="create_time" />
     </resultMap>
 
-    <docs/sql id="Base_Column_List">
+    <sql id="Base_Column_List">
         id,order_id,operator,from_status,to_status,remark,create_time
-    </docs/sql>
+    </sql>
 </mapper>

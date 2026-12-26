@@ -22,11 +22,11 @@
             <result property="updateTime" column="update_time" />
     </resultMap>
 
-    <docs/sql id="Base_Column_List">
+    <sql id="Base_Column_List">
         id,model,manufacturer,specification,surface,category,
         warehouse_num,total_amount,unit_per_box,picture,selling_price,
         remark,version,create_time,update_time
-    </docs/sql>
+    </sql>
 
     <update id="itemReversal">
         UPDATE inventory_item

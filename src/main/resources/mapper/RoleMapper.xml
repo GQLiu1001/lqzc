@@ -12,7 +12,7 @@
             <result property="updateTime" column="update_time" />
     </resultMap>
 
-    <docs/sql id="Base_Column_List">
+    <sql id="Base_Column_List">
         id,role_key,description,create_time,update_time
-    </docs/sql>
+    </sql>
 </mapper>

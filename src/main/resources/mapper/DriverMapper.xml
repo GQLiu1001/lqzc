@@ -17,8 +17,8 @@
             <result property="updateTime" column="update_time" />
     </resultMap>
 
-    <docs/sql id="Base_Column_List">
+    <sql id="Base_Column_List">
         id,name,phone,avatar,audit_status,work_status,
         openid,money,create_time,update_time
-    </docs/sql>
+    </sql>
 </mapper>

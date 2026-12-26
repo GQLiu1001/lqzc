@@ -21,10 +21,10 @@
     </resultMap>
 
     <!-- 基础列定义 -->
-    <docs/sql id="Base_Column_List">
+    <sql id="Base_Column_List">
         id, nickname, phone, avatar, email, gender, level, status,
         register_channel, last_login_time, create_time, update_time
-    </docs/sql>
+    </sql>
 
     <!--
         查询客户订单统计信息

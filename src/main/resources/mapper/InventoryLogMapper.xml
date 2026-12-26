@@ -16,10 +16,10 @@
             <result property="updateTime" column="update_time" />
     </resultMap>
 
-    <docs/sql id="Base_Column_List">
+    <sql id="Base_Column_List">
         id,item_id,log_type,amount_change,source_warehouse,target_warehouse,
         remark,create_time,update_time
-    </docs/sql>
+    </sql>
 
     <select id="getLog" resultType="com.lqzc.common.domain.InventoryLog">
         SELECT *

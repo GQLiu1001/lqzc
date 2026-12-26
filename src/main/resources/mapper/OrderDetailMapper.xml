@@ -15,10 +15,10 @@
             <result property="updateTime" column="update_time" />
     </resultMap>
 
-    <docs/sql id="Base_Column_List">
+    <sql id="Base_Column_List">
         id,order_id,item_id,amount,subtotal_price,version,
         create_time,update_time
-    </docs/sql>
+    </sql>
 
     <select id="getTopSalesTrend" resultType="com.lqzc.common.resp.SalesTrendResp">
         select
